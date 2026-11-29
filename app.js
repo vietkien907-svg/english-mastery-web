@@ -607,14 +607,14 @@ function onReferralInputChanged() {
     try {
       const res = await apiCall(`/api/auth/validate-referral?code=${encodeURIComponent(code)}`);
       if (res && res.valid) {
-        statusEl.innerText = `✓ Mã 1 lần hợp lệ (${res.referrer_name || "Tô Nguyên Vũ"})`;
+        statusEl.innerText = `✓ Mã giới thiệu hợp lệ (${res.referrer_name || "Tô Nguyên Vũ"})`;
         statusEl.className = "text-[10px] text-emerald-400 font-bold";
       } else {
-        statusEl.innerText = `✕ ${(res && res.message) || "Mã không tồn tại hoặc đã được dùng"}`;
+        statusEl.innerText = `✕ ${(res && res.message) || "Mã giới thiệu không chính xác"}`;
         statusEl.className = "text-[10px] text-rose-400 font-semibold";
       }
     } catch (e) {
-      statusEl.innerText = "✕ Cần kết nối máy chủ để xác thực mã dùng 1 lần";
+      statusEl.innerText = "✕ Cần kết nối máy chủ để kiểm tra mã giới thiệu";
       statusEl.className = "text-[10px] text-amber-400 font-semibold";
     }
   }, 250);
@@ -835,9 +835,9 @@ async function handleAuthSubmit() {
       return;
     }
 
-    // Bắt buộc xác thực mã dùng 1 lần trực tiếp từ máy chủ (không cho phép mã tĩnh offline)
+    // Bắt buộc xác thực mã giới thiệu từ máy chủ
     if (!token) {
-      alert("❌ Mã giới thiệu không hợp lệ, đã được sử dụng hoặc máy chủ chưa phản hồi. Vui lòng xin mã dùng 1 lần mới nhất từ Tô Nguyên Vũ!");
+      alert("❌ Mã giới thiệu không chính xác hoặc máy chủ chưa phản hồi. Vui lòng kiểm tra lại mã giới thiệu từ Tô Nguyên Vũ!");
       return;
     }
 
@@ -1057,7 +1057,7 @@ async function logoutUser() {
   }, 350);
 }
 
-// ================= REFERRAL CODE MANAGEMENT (1-TIME AUTO-ROTATING) =================
+// ================= REFERRAL CODE MANAGEMENT (PERMANENT FIXED CODE — NO AUTO-ROTATION) =================
 let cachedReferralCode = "";
 let cachedReferralExpiresAt = "";
 
@@ -1065,14 +1065,9 @@ function renderReferralUsageHistory(history) {
   const container = document.getElementById("referralUsageHistoryList");
   if (!container) return;
   if (!Array.isArray(history) || history.length === 0) {
-    container.innerHTML = `<div class="italic text-[11px] text-slate-500">Chưa có lượt sử dụng hay thu hồi mã nào.</div>`;
+    container.innerHTML = `<div class="italic text-[11px] text-slate-500">Chưa có học viên mới nào đăng ký bằng mã giới thiệu.</div>`;
     return;
   }
-  const statusMap = {
-    used: `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">Đã dùng</span>`,
-    revoked: `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px]">Đã hủy</span>`,
-    expired: `<span class="px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-bold text-[10px]">Hết hạn 24h</span>`
-  };
   container.innerHTML = history.map(item => {
     const timeStr = item.used_at || item.created_at || "";
     const formattedTime = timeStr ? new Date(timeStr).toLocaleString("vi-VN") : "";
@@ -1081,8 +1076,8 @@ function renderReferralUsageHistory(history) {
       <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px]">
         <div class="flex items-center gap-2">
           <span class="font-mono font-bold text-amber-300">${item.code}</span>
-          ${statusMap[item.status] || item.status}
-          <span>• Người dùng: ${who}</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">Đã kích hoạt</span>
+          <span>• Học viên: ${who}</span>
         </div>
         <span class="text-slate-500">${formattedTime}</span>
       </div>
@@ -1090,7 +1085,7 @@ function renderReferralUsageHistory(history) {
   }).join("");
 }
 
-const STORAGE_KEY_HOST_REFERRAL_CACHE = "EMH_CACHED_HOST_REFERRAL_V1";
+const STORAGE_KEY_HOST_REFERRAL_CACHE = "EMH_CACHED_HOST_REFERRAL_V2";
 let _referralRetryTimer = null;
 
 function persistHostReferralCache(code, expiresAt, history) {
@@ -1098,7 +1093,7 @@ function persistHostReferralCache(code, expiresAt, history) {
     if (!code) return;
     localStorage.setItem(
       STORAGE_KEY_HOST_REFERRAL_CACHE,
-      JSON.stringify({ referral_code: code, expires_at: expiresAt || "", history: Array.isArray(history) ? history : [] })
+      JSON.stringify({ referral_code: code, expires_at: "", permanent: true, history: Array.isArray(history) ? history : [] })
     );
   } catch (e) {}
 }
@@ -1109,10 +1104,6 @@ function readHostReferralCache() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.referral_code) return null;
-    if (parsed.expires_at) {
-      const expMs = new Date(parsed.expires_at).getTime();
-      if (isFinite(expMs) && expMs <= Date.now()) return null;
-    }
     return parsed;
   } catch (e) {
     return null;
@@ -1124,11 +1115,11 @@ async function loadReferralCodeInfo(_isRetry = false) {
   const expiryEl = document.getElementById("referralExpiryBadge");
   const cardEl = document.getElementById("referralCodeManagerCard");
 
-  // Hydrate immediately from valid cache so UI never stalls at "Đang tải..." while cloud server wakes up
+  // Hydrate immediately from cache or default fixed code so UI never stalls
   const localCache = readHostReferralCache();
   if (!cachedReferralCode && localCache && localCache.referral_code) {
     cachedReferralCode = localCache.referral_code;
-    cachedReferralExpiresAt = localCache.expires_at || "";
+    cachedReferralExpiresAt = "";
     if (displayEl && /đang tải/i.test(displayEl.innerText || "")) {
       displayEl.innerText = cachedReferralCode;
     }
@@ -1156,20 +1147,25 @@ async function loadReferralCodeInfo(_isRetry = false) {
         _referralRetryTimer = null;
       }
       cachedReferralCode = res.referral_code;
-      cachedReferralExpiresAt = res.expires_at || "";
-      persistHostReferralCache(cachedReferralCode, cachedReferralExpiresAt, res.history || []);
+      cachedReferralExpiresAt = "";
+      persistHostReferralCache(cachedReferralCode, "", res.history || []);
       if (displayEl) displayEl.innerText = cachedReferralCode;
-      if (expiryEl && cachedReferralExpiresAt) {
-        const expDate = new Date(cachedReferralExpiresAt);
-        expiryEl.innerText = `⏳ Hết hạn: ${expDate.toLocaleString("vi-VN")}`;
+      if (expiryEl) {
+        expiryEl.innerText = "♾️ Mã cố định • Không tự xoay vòng";
       }
       renderReferralUsageHistory(res.history || []);
       return;
     }
   } catch (e) {}
 
+  if (!cachedReferralCode) {
+    cachedReferralCode = "NGUYENVU265";
+  }
   if (displayEl) {
-    displayEl.innerText = cachedReferralCode || "Nhấn Hủy & Tạo Mã Mới";
+    displayEl.innerText = cachedReferralCode;
+  }
+  if (expiryEl) {
+    expiryEl.innerText = "♾️ Mã cố định • Không tự xoay vòng";
   }
   if (!_isRetry && !_referralRetryTimer) {
     _referralRetryTimer = setTimeout(() => {
@@ -1180,12 +1176,7 @@ async function loadReferralCodeInfo(_isRetry = false) {
 }
 
 function copyMyReferralCode() {
-  if (!cachedReferralCode) {
-    openAuthModal("login");
-    showToast("Vui lòng đăng nhập lại tài khoản máy chủ để lấy mã giới thiệu mới nhất!", "info");
-    return;
-  }
-  const code = cachedReferralCode;
+  const code = cachedReferralCode || "NGUYENVU265";
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(code).then(() => {
       const textEl = document.getElementById("copyReferralText");
@@ -1193,41 +1184,45 @@ function copyMyReferralCode() {
         textEl.innerText = "✓ Đã Sao Chép!";
         setTimeout(() => { textEl.innerText = "Sao Chép Mã"; }, 2000);
       }
-      showToast(`📋 Đã chép mã dùng 1 lần "${code}"! Mã sẽ tự hủy ngay sau khi có 1 người đăng ký.`, "success");
+      showToast(`📋 Đã sao chép mã giới thiệu cố định "${code}"!`, "success");
     }).catch(() => {
-      prompt("Sao chép mã giới thiệu dùng 1 lần:", code);
+      prompt("Sao chép mã giới thiệu cố định:", code);
     });
   } else {
-    prompt("Sao chép mã giới thiệu dùng 1 lần:", code);
-  }
-}
-
-async function rotateMyReferralCodeNow() {
-  if (!confirm("Bạn muốn HỦY mã hiện tại ngay lập tức và tạo 1 mã dùng 1 lần hoàn toàn mới?")) return;
-  try {
-    const res = await apiCall("/api/auth/referral-code/rotate", "POST");
-    if (res && res.success && res.referral_code) {
-      cachedReferralCode = res.referral_code;
-      cachedReferralExpiresAt = res.expires_at || "";
-      persistHostReferralCache(cachedReferralCode, cachedReferralExpiresAt, res.history || []);
-      const displayEl = document.getElementById("activeReferralCodeDisplay");
-      const expiryEl = document.getElementById("referralExpiryBadge");
-      if (displayEl) displayEl.innerText = cachedReferralCode;
-      if (expiryEl && cachedReferralExpiresAt) {
-        expiryEl.innerText = `⏳ Hết hạn: ${new Date(cachedReferralExpiresAt).toLocaleString("vi-VN")}`;
-      }
-      renderReferralUsageHistory(res.history || []);
-      showToast(`🔄 ${res.message}`, "success");
-    } else {
-      alert(res?.detail || "Không thể xoay vòng mã giới thiệu.");
-    }
-  } catch (e) {
-    alert("Không thể kết nối máy chủ để xoay vòng mã giới thiệu.");
+    prompt("Sao chép mã giới thiệu cố định:", code);
   }
 }
 
 async function promptEditMyReferralCode() {
-  await rotateMyReferralCodeNow();
+  const current = cachedReferralCode || "NGUYENVU265";
+  const nextRaw = prompt("Nhập mã giới thiệu cố định mới của bạn (4–28 ký tự chữ/số, không tự xoay vòng):", current);
+  if (nextRaw === null) return;
+  const cleanCode = nextRaw.replace(/\s+/g, "").toUpperCase();
+  if (!cleanCode || cleanCode.length < 4) {
+    alert("Mã giới thiệu phải có ít nhất 4 ký tự.");
+    return;
+  }
+  try {
+    const res = await apiCall("/api/auth/referral-code", "PUT", { referral_code: cleanCode });
+    if (res && res.success && res.referral_code) {
+      cachedReferralCode = res.referral_code;
+      persistHostReferralCache(cachedReferralCode, "", res.history || []);
+      const displayEl = document.getElementById("activeReferralCodeDisplay");
+      const expiryEl = document.getElementById("referralExpiryBadge");
+      if (displayEl) displayEl.innerText = cachedReferralCode;
+      if (expiryEl) expiryEl.innerText = "♾️ Mã cố định • Không tự xoay vòng";
+      renderReferralUsageHistory(res.history || []);
+      showToast(`✅ ${res.message}`, "success");
+    } else {
+      alert(res?.detail || "Không thể cập nhật mã giới thiệu.");
+    }
+  } catch (e) {
+    alert("Không thể kết nối máy chủ để đổi mã giới thiệu.");
+  }
+}
+
+async function rotateMyReferralCodeNow() {
+  await promptEditMyReferralCode();
 }
 
 // ================= CHANGE PASSWORD & HOST GMAIL ALERT / AUDIT LOGS =================

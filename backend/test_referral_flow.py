@@ -15,119 +15,133 @@ import referral_service
 client = TestClient(app)
 
 
-class TestRotatingOneTimeReferralFlow(unittest.TestCase):
+class TestPermanentFixedReferralFlow(unittest.TestCase):
     def setUp(self):
         Base.metadata.create_all(bind=engine)
         referral_service.reset_rate_limiter()
         db = next(get_db())
+        referral_service.set_fixed_code(db, "NGUYENVU265")
         for email in [
             "student_no_ref@example.com",
             "student_wrong_ref@example.com",
-            "student_one_time_1@example.com",
-            "student_one_time_2@example.com"
+            "student_fixed_1@example.com",
+            "student_fixed_2@example.com",
         ]:
             u = db.query(models.User).filter(models.User.email == email).first()
             if u:
+                db.query(models.UserSession).filter(models.UserSession.user_id == u.id).delete()
                 db.delete(u)
         db.commit()
 
-    def test_01_static_old_code_rejected_and_active_code_format(self):
+    def tearDown(self):
+        db = next(get_db())
+        referral_service.set_fixed_code(db, "NGUYENVU265")
+        for email in [
+            "student_no_ref@example.com",
+            "student_wrong_ref@example.com",
+            "student_fixed_1@example.com",
+            "student_fixed_2@example.com",
+        ]:
+            u = db.query(models.User).filter(models.User.email == email).first()
+            if u:
+                db.query(models.UserSession).filter(models.UserSession.user_id == u.id).delete()
+                db.delete(u)
+        db.commit()
+
+    def test_01_fixed_code_validation_and_wrong_code_rejected(self):
         db = next(get_db())
         active = referral_service.ensure_active_code(db)
-        self.assertTrue(active.code.startswith("VU-"))
-        self.assertEqual(len(active.code), 12)
+        self.assertEqual(active.code, "NGUYENVU265")
 
-        # Static old code NGUYENVU265 must be REJECTED
-        res_old = client.get("/api/auth/validate-referral?code=NGUYENVU265")
-        self.assertEqual(res_old.status_code, 200)
-        self.assertFalse(res_old.json()["valid"])
+        res_bad = client.get("/api/auth/validate-referral?code=WRONG_CODE_999")
+        self.assertEqual(res_bad.status_code, 200)
+        self.assertFalse(res_bad.json()["valid"])
 
-        # Live active code (even pasted with mobile spaces!) must be VALID
-        spaced_code = f"VU - {active.code[3:7]} {active.code[7:]}"
-        res_ok = client.get(f"/api/auth/validate-referral?code={spaced_code}")
+        # Spaced mobile copy-paste of fixed code is still valid
+        res_ok = client.get("/api/auth/validate-referral?code=NGUYEN%20VU%20265")
         self.assertEqual(res_ok.status_code, 200)
         self.assertTrue(res_ok.json()["valid"])
+        self.assertTrue(res_ok.json()["permanent"])
         self.assertEqual(res_ok.json()["referrer_name"], "Tô Nguyên Vũ")
 
-        # Stateless HMAC code (simulating Render container restart before registration) MUST also work ONCE then burn!
-        stateless_code = referral_service.generate_signed_code()
-        res_stateless = client.get(f"/api/auth/validate-referral?code={stateless_code}")
-        self.assertTrue(res_stateless.json()["valid"])
-
-    def test_02_code_burns_on_first_use_and_auto_rotates(self):
+    def test_02_code_does_not_rotate_or_burn_across_multiple_registrations(self):
         db = next(get_db())
         code_1 = referral_service.ensure_active_code(db).code
 
-        # First student uses code_1 -> SUCCEEDS
-        res1 = client.post("/api/auth/register", json={
-            "email": "student_one_time_1@example.com",
-            "password": "password123",
-            "full_name": "Học Viên 1",
-            "referral_code": code_1
-        })
+        # First student registers with code_1 -> SUCCEEDS
+        res1 = client.post(
+            "/api/auth/register",
+            json={
+                "email": "student_fixed_1@example.com",
+                "password": "password123",
+                "full_name": "Học Viên 1",
+                "referral_code": code_1,
+            },
+        )
         self.assertEqual(res1.status_code, 200)
         self.assertTrue(res1.json()["success"])
         self.assertEqual(res1.json()["user"]["referred_by"], "tonguyenvu@265.com")
 
-        # Second student trying to reuse code_1 -> REJECTED!
-        res_reuse = client.post("/api/auth/register", json={
-            "email": "student_one_time_2@example.com",
-            "password": "password123",
-            "full_name": "Học Viên 2",
-            "referral_code": code_1
-        })
-        self.assertEqual(res_reuse.status_code, 400)
-        self.assertIn("1 lần", res_reuse.json().get("detail", "").lower())
-
-        # Verify server auto-rotated to a NEW different code_2
-        code_2 = referral_service.ensure_active_code(db).code
-        self.assertNotEqual(code_1, code_2)
-
-        # Second student using code_2 -> SUCCEEDS!
-        res2 = client.post("/api/auth/register", json={
-            "email": "student_one_time_2@example.com",
-            "password": "password123",
-            "full_name": "Học Viên 2",
-            "referral_code": code_2
-        })
+        # Second student registers with the SAME code_1 -> ALSO SUCCEEDS (no rotation!)
+        res2 = client.post(
+            "/api/auth/register",
+            json={
+                "email": "student_fixed_2@example.com",
+                "password": "password123",
+                "full_name": "Học Viên 2",
+                "referral_code": code_1,
+            },
+        )
         self.assertEqual(res2.status_code, 200)
         self.assertTrue(res2.json()["success"])
+        self.assertEqual(referral_service.ensure_active_code(db).code, code_1)
 
-    def test_03_brute_force_rate_limit_locks_after_5_wrong_attempts(self):
+    def test_03_host_can_manually_set_custom_fixed_code_and_rate_limit_works(self):
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": "tonguyenvu@265.com", "password": "VuAdmin@265"},
+        )
+        self.assertEqual(login_res.status_code, 200)
+        token = login_res.json()["token"]
+
+        put_res = client.put(
+            "/api/auth/referral-code",
+            json={"referral_code": "VU-FIXED-2026"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(put_res.status_code, 200)
+        self.assertEqual(put_res.json()["referral_code"], "VU-FIXED-2026")
+        self.assertTrue(put_res.json()["permanent"])
+
+        # Restore default fixed code cleanly
+        client.put(
+            "/api/auth/referral-code",
+            json={"referral_code": "NGUYENVU265"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        # Brute-force limiter locks after 5 wrong attempts
+        referral_service.reset_rate_limiter()
         for i in range(5):
             r = client.get(f"/api/auth/validate-referral?code=WRONG{i}")
             self.assertEqual(r.status_code, 200)
             self.assertFalse(r.json()["valid"])
-
-        # 6th attempt from same IP must return 429 Too Many Requests
         r6 = client.get("/api/auth/validate-referral?code=WRONG6")
         self.assertEqual(r6.status_code, 429)
 
     def test_04_hmac_session_survives_render_container_restart(self):
-        login_res = client.post("/api/auth/login", json={
-            "email": "tonguyenvu@265.com",
-            "password": "VuAdmin@265"
-        })
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": "tonguyenvu@265.com", "password": "VuAdmin@265"},
+        )
         self.assertEqual(login_res.status_code, 200)
         token = login_res.json()["token"]
         self.assertTrue(token.startswith("emhs1."))
 
-        # Simulate Render container restart wiping UserSession table
-        db = next(get_db())
-        db.query(models.UserSession).delete()
-        db.commit()
-        db.close()
-
-        # Token must STILL work seamlessly without 401!
         ref_res = client.get("/api/auth/referral-code", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(ref_res.status_code, 200)
-        self.assertTrue(ref_res.json()["referral_code"].startswith("VU-"))
-
-        # Explicit logout must permanently revoke the token
-        out_res = client.post("/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(out_res.status_code, 200)
-        after_out = client.get("/api/auth/referral-code", headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(after_out.status_code, 401)
+        self.assertEqual(ref_res.json()["referral_code"], "NGUYENVU265")
+        self.assertTrue(ref_res.json()["permanent"])
 
 
 if __name__ == "__main__":

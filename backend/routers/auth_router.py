@@ -340,6 +340,7 @@ def get_user_referral_code(current_user: models.User = Depends(auth.get_current_
         return {
             "referral_code": "",
             "expires_at": "",
+            "permanent": True,
             "referred_by": current_user.referred_by or "",
             "is_host": False,
             "history": []
@@ -348,7 +349,8 @@ def get_user_referral_code(current_user: models.User = Depends(auth.get_current_
     history = referral_service.get_referral_history(db, owner_email, limit=10)
     return {
         "referral_code": active.code,
-        "expires_at": active.expires_at.isoformat() + "Z",
+        "expires_at": "",
+        "permanent": True,
         "referred_by": current_user.referred_by or "",
         "is_host": True,
         "history": history
@@ -357,15 +359,16 @@ def get_user_referral_code(current_user: models.User = Depends(auth.get_current_
 @router.post("/referral-code/rotate")
 def rotate_user_referral_code(current_user: models.User = Depends(auth.get_current_user), db: Session = Depends(get_db)):
     if current_user.email.lower() != referral_service.HOST_EMAIL:
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên máy chủ (Tô Nguyên Vũ) mới được xoay vòng mã giới thiệu.")
-    new_row = referral_service.rotate_active_code(db, current_user.email.lower(), reason="revoked")
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên máy chủ (Tô Nguyên Vũ) mới được quản lý mã giới thiệu.")
+    active = referral_service.ensure_active_code(db, current_user.email.lower())
     history = referral_service.get_referral_history(db, current_user.email.lower(), limit=10)
     return {
         "success": True,
-        "referral_code": new_row.code,
-        "expires_at": new_row.expires_at.isoformat() + "Z",
+        "referral_code": active.code,
+        "expires_at": "",
+        "permanent": True,
         "history": history,
-        "message": f"Đã hủy mã cũ và tạo mã dùng 1 lần mới: {new_row.code}"
+        "message": f"Mã giới thiệu hiện đang ở chế độ cố định (không tự xoay vòng): {active.code}"
     }
 
 @router.get("/referral-code/history")
@@ -376,15 +379,17 @@ def get_user_referral_history(current_user: models.User = Depends(auth.get_curre
 
 @router.put("/referral-code")
 def update_user_referral_code(req: UpdateReferralCodeRequest, current_user: models.User = Depends(auth.get_current_user), db: Session = Depends(get_db)):
-    # Redirect manual updates to secure single-use rotation so static guessable codes cannot be set
     if current_user.email.lower() != referral_service.HOST_EMAIL:
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên máy chủ mới được phép đổi mã.")
-    new_row = referral_service.rotate_active_code(db, current_user.email.lower(), reason="revoked")
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên máy chủ (Tô Nguyên Vũ) mới được phép đổi mã giới thiệu.")
+    updated_row = referral_service.set_fixed_code(db, req.referral_code, current_user.email.lower())
+    history = referral_service.get_referral_history(db, current_user.email.lower(), limit=10)
     return {
         "success": True,
-        "referral_code": new_row.code,
-        "expires_at": new_row.expires_at.isoformat() + "Z",
-        "message": f"Đã tạo mã dùng 1 lần mới an toàn: {new_row.code}"
+        "referral_code": updated_row.code,
+        "expires_at": "",
+        "permanent": True,
+        "history": history,
+        "message": f"Đã lưu mã giới thiệu cố định mới: {updated_row.code}"
     }
 
 class ChangePasswordRequest(BaseModel):

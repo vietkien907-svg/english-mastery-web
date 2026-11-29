@@ -239,5 +239,5 @@ def activate_keycloak_referral(
         "activated": True,
         "referred_by": referrer_email,
         "referrer_name": referrer_name,
-        "message": f"Kích hoạt tài khoản Keycloak thành công qua mã dùng 1 lần của {referrer_name}!"
+        "message": f"Kích hoạt tài khoản Keycloak thành công qua mã giới thiệu của {referrer_name}!"
     }

@@ -37,7 +37,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./style.css?v=107.0">
+  <link rel="stylesheet" href="./style.css?v=108.0">
   <script>
     // Immediate Theme Initialization (Zero flicker — Default: Warm Paper Eye-Care)
     (function() {
@@ -2453,8 +2453,8 @@
           </div>
         </div>
 
-        <!-- THẺ QUẢN LÝ MÃ GIỚI THIỆU DÙNG 1 LẦN TỰ ĐỘNG XOAY VÒNG -->
-        <div id="referralCodeManagerCard" class="glass-card rounded-2xl p-6 space-y-4 border border-amber-500/40 bg-gradient-to-br from-amber-950/20 via-slate-900 to-slate-950 shadow-xl col-span-full">
+        <!-- THẺ QUẢN LÝ MÃ GIỚI THIỆU CỐ ĐỊNH (KHÔNG TỰ XOAY VÒNG) -->
+        <div id="referralCodeManagerCard" class="glass-card rounded-2xl p-4 sm:p-6 space-y-4 border border-amber-500/40 bg-gradient-to-br from-amber-950/20 via-slate-900 to-slate-950 shadow-xl col-span-full min-w-0">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 shadow">
@@ -2462,21 +2462,21 @@
               </div>
               <div>
                 <h3 class="font-bold text-white text-base flex items-center gap-2 flex-wrap">
-                  <span>Mã Giới Thiệu Dùng 1 Lần (Tự Xoay Vòng)</span>
-                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">Chống dùng lại</span>
+                  <span>Mã Giới Thiệu Cố Định (Cấp Quyền Học Viên)</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">Không tự xoay vòng</span>
                 </h3>
-                <p class="text-xs text-slate-400">Mỗi mã chỉ có hiệu lực cho <strong>1 lượt đăng ký duy nhất</strong> (hết hạn sau 24h). Ngay khi có người dùng, mã cũ tự hủy và máy chủ tự sinh mã mới.</p>
+                <p class="text-xs text-slate-400">Mã giới thiệu cố định của bạn (không tự hủy sau 1 lượt và không hết hạn 24h). Bạn có thể giữ nguyên cố định hoặc bấm <strong>Đổi Mã Tùy Ý</strong> khi cần.</p>
               </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span id="activeReferralCodeDisplay" class="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-300 font-mono font-black text-sm tracking-widest shadow-inner">Đang tải...</span>
+              <span id="activeReferralCodeDisplay" class="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-300 font-mono font-black text-sm tracking-widest shadow-inner">NGUYENVU265</span>
               <button onclick="copyMyReferralCode()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow transition cursor-pointer">
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                 <span id="copyReferralText">Sao Chép Mã</span>
               </button>
-              <button onclick="rotateMyReferralCodeNow()" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-xs font-bold border border-rose-500/40 transition flex items-center gap-1.5 cursor-pointer" title="Hủy mã hiện tại ngay lập tức và tạo mã mới">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                <span>Hủy & Tạo Mã Mới</span>
+              <button onclick="promptEditMyReferralCode()" class="px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-200 text-xs font-bold border border-indigo-500/40 transition flex items-center gap-1.5 cursor-pointer" title="Đặt mã giới thiệu cố định tùy ý của bạn">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                <span>Đổi Mã Tùy Ý</span>
               </button>
             </div>
           </div>
@@ -2485,15 +2485,15 @@
               <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
               <span>Chống dò mã: Tự động khóa tạm 15 phút nếu IP nhập sai quá 5 lần liên tiếp.</span>
             </div>
-            <div id="referralExpiryBadge" class="text-amber-300 font-bold shrink-0">
-              ⏳ Hiệu lực 24h
+            <div id="referralExpiryBadge" class="text-emerald-300 font-bold shrink-0">
+              ♾️ Mã cố định • Không tự xoay vòng
             </div>
           </div>
-          <!-- Nhật ký 10 lượt sử dụng gần nhất -->
+          <!-- Nhật ký học viên đăng ký gần nhất -->
           <div class="space-y-1.5">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">📜 Nhật ký mã giới thiệu gần nhất (đã dùng / đã hủy):</div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">📜 Học viên đăng ký bằng mã giới thiệu gần nhất:</div>
             <div id="referralUsageHistoryList" class="space-y-1.5 text-xs text-slate-400">
-              <div class="italic text-[11px] text-slate-500">Chưa có lượt sử dụng nào.</div>
+              <div class="italic text-[11px] text-slate-500">Chưa có học viên mới nào đăng ký bằng mã giới thiệu.</div>
             </div>
           </div>
         </div>
@@ -3674,32 +3674,32 @@
   </div>
 
 <!-- LOAD APPLICATION SCRIPTS -->
-  <script src="./data.js?v=107.0"></script>
-  <script src="./listening_data.js?v=107.0"></script>
-  <script src="./vietnam_today_data.js?v=107.0"></script>
-  <script src="./educational_channels_data.js?v=107.0"></script>
-  <script src="./international_news_videos.js?v=107.0"></script>
-  <script src="./bilingual_news_data.js?v=107.0"></script>
-  <script src="./reading_lexicon.js?v=107.0"></script>
-  <script src="./conversation_data.js?v=107.0"></script>
-  <script src="./speaking-forecast.js?v=107.0"></script>
-  <script src="./speaking-knowledge-bank.js?v=107.0"></script>
-  <script src="./speakout-speaking-data.js?v=107.0"></script>
-  <script src="./speaking-engine.js?v=107.0"></script>
-  <script src="./translation_bank_units.js?v=107.0"></script>
-  <script src="./translation_bank_media.js?v=107.0"></script>
-  <script src="./translation_bank_ielts.js?v=107.0"></script>
-  <script src="./translation_bank_trends.js?v=107.0"></script>
-  <script src="./translation-practice-engine.js?v=107.0"></script>
-  <script src="./read-aloud-engine.js?v=107.0"></script>
-  <script src="./vi-en-games-engine.js?v=107.0"></script>
-  <script src="./ocr-vocab-engine.js?v=107.0"></script>
-  <script src="./unit-review-engine.js?v=107.0"></script>
-  <script src="./focus-session-engine.js?v=107.0"></script>
-  <script src="./security-guard-engine.js?v=107.0"></script>
-  <script src="./auth-gate-engine.js?v=107.0"></script>
-  <script src="./streak-deadline-engine.js?v=107.0"></script>
-  <script src="./app.js?v=107.0"></script>
+  <script src="./data.js?v=108.0"></script>
+  <script src="./listening_data.js?v=108.0"></script>
+  <script src="./vietnam_today_data.js?v=108.0"></script>
+  <script src="./educational_channels_data.js?v=108.0"></script>
+  <script src="./international_news_videos.js?v=108.0"></script>
+  <script src="./bilingual_news_data.js?v=108.0"></script>
+  <script src="./reading_lexicon.js?v=108.0"></script>
+  <script src="./conversation_data.js?v=108.0"></script>
+  <script src="./speaking-forecast.js?v=108.0"></script>
+  <script src="./speaking-knowledge-bank.js?v=108.0"></script>
+  <script src="./speakout-speaking-data.js?v=108.0"></script>
+  <script src="./speaking-engine.js?v=108.0"></script>
+  <script src="./translation_bank_units.js?v=108.0"></script>
+  <script src="./translation_bank_media.js?v=108.0"></script>
+  <script src="./translation_bank_ielts.js?v=108.0"></script>
+  <script src="./translation_bank_trends.js?v=108.0"></script>
+  <script src="./translation-practice-engine.js?v=108.0"></script>
+  <script src="./read-aloud-engine.js?v=108.0"></script>
+  <script src="./vi-en-games-engine.js?v=108.0"></script>
+  <script src="./ocr-vocab-engine.js?v=108.0"></script>
+  <script src="./unit-review-engine.js?v=108.0"></script>
+  <script src="./focus-session-engine.js?v=108.0"></script>
+  <script src="./security-guard-engine.js?v=108.0"></script>
+  <script src="./auth-gate-engine.js?v=108.0"></script>
+  <script src="./streak-deadline-engine.js?v=108.0"></script>
+  <script src="./app.js?v=108.0"></script>
   <script>
     lucide.createIcons();
     if (window.SpeakingEngine && typeof window.SpeakingEngine.init === 'function') {
@@ -3716,7 +3716,7 @@
         });
       }
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=107.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=108.0', { updateViaCache: 'none' })
           .then(reg => {
             try { reg.update(); } catch (e) {}
             document.addEventListener('visibilitychange', () => {

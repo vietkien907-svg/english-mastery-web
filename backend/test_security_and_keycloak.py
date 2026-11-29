@@ -102,9 +102,9 @@ class TestSecurityAndKeycloak(unittest.TestCase):
             self.assertTrue(ok_ref.json()["activated"])
             self.assertEqual(ok_ref.json()["referred_by"], "tonguyenvu@265.com")
 
-            # Live code must have rotated to a brand-new code
+            # Fixed referral code remains unchanged (no auto-rotation)
             next_code = referral_service.ensure_active_code(db).code
-            self.assertNotEqual(live_code, next_code)
+            self.assertEqual(live_code, next_code)
 
     def test_05_admin_login_audit_logs_change_password_and_global_leaderboard(self):
         # 1. Host admin login with VuAdmin@265

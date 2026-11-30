@@ -640,6 +640,8 @@ const ACCOUNT_SCOPED_STUDY_KEYS = [
   "EMH_VI_EN_GAMES_STATS_V1",
   "EMH_VEG_WORD_MASTERY_V1",
   "EMH_VEG_PREFS_V1",
+  "EMH_PIC_QUIZ_STATS_V1",
+  "EMH_CUSTOM_WORD_IMAGES_V1",
   "EMH_PAIR_SYNC_KEY_V3",
   "EMH_STREAK",
   "EMH_LAST_COMPLETED_DATE",
@@ -1599,7 +1601,7 @@ function switchTab(tabId, isAutoBoot) {
   appState.activeTab = tabId;
 
   // Sync nav buttons
-  ["today", "flashcard", "listening", "cinema", "video", "review", "reader", "grammar", "profile", "conversation", "speaking", "translation", "readaloud", "games"].forEach(id => {
+  ["today", "flashcard", "pictureguess", "listening", "cinema", "video", "review", "reader", "grammar", "profile", "conversation", "speaking", "translation", "readaloud", "games"].forEach(id => {
     const sec = document.getElementById(`tab-${id}`);
     if (sec) sec.classList.toggle("hidden", id !== tabId);
 
@@ -1661,11 +1663,26 @@ function switchTab(tabId, isAutoBoot) {
     if (window.ViEnGamesEngine && typeof window.ViEnGamesEngine.init === "function") {
       window.ViEnGamesEngine.init();
     }
+  } else if (tabId === "pictureguess") {
+    if (window.PictureVocabEngine && typeof window.PictureVocabEngine.init === "function") {
+      window.PictureVocabEngine.init();
+    }
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
   lucide.createIcons();
 }
+
+function openTodayPictureQuiz() {
+  switchTab("pictureguess");
+  if (window.PictureVocabEngine && typeof window.PictureVocabEngine.startRound === "function") {
+    window.PictureVocabEngine.startRound({ scope: "today_learned" });
+  }
+}
+window.openTodayPictureQuiz = openTodayPictureQuiz;
+window.getActiveStudyState = function () {
+  return { appState: appState, missionRegistry: missionRegistry };
+};
 
 function openGroqApiKeyModal() {
   if (window.SpeakingEngine && typeof window.SpeakingEngine.openGroqModal === "function") {
@@ -2897,13 +2914,14 @@ function computeRealStudyMetrics(serverStatsOverride) {
     });
   } catch (e) {}
 
-  // Vocabulary & Translation Games mastery + stats
+  // Vocabulary, Translation Games & Picture Quiz mastery + stats
   let gamesPlayedCount = 0;
   let gamesEarnedXp = 0;
   try {
     const gStats = JSON.parse(localStorage.getItem("EMH_VI_EN_GAMES_STATS_V1") || "{}") || {};
-    gamesPlayedCount = Math.max(0, parseInt((gStats.totalGamesPlayed ?? gStats.totalPlayed) || 0, 10) || 0);
-    gamesEarnedXp = Math.max(0, parseInt(gStats.totalXp || 0, 10) || 0);
+    const picStats = JSON.parse(localStorage.getItem("EMH_PIC_QUIZ_STATS_V1") || "{}") || {};
+    gamesPlayedCount = Math.max(0, (parseInt((gStats.totalGamesPlayed ?? gStats.totalPlayed) || 0, 10) || 0) + (parseInt(picStats.totalPlayed || 0, 10) || 0));
+    gamesEarnedXp = Math.max(0, (parseInt(gStats.totalXp || 0, 10) || 0) + (parseInt(picStats.totalXp || 0, 10) || 0));
   } catch (e) {}
 
   try {
@@ -5281,6 +5299,11 @@ function renderFlashcard() {
   if (viElem) viElem.innerText = viText;
   if (enElem) enElem.innerText = enText;
   if (defElem) defElem.innerText = `${viText} • ${enText}`;
+
+  const visualWrap = document.getElementById("flashcardVisualWrap");
+  if (visualWrap && window.PictureVocabEngine && typeof window.PictureVocabEngine.renderInlineCardVisual === "function") {
+    window.PictureVocabEngine.renderInlineCardVisual(visualWrap, curWord);
+  }
 
   document.getElementById("cardExample").innerText = curWord.example ? `"${curWord.example}"` : `Example with ${curWord.word}.`;
 

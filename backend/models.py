@@ -262,3 +262,13 @@ class CloudSyncVault(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class WordImageCache(Base):
+    __tablename__ = "word_image_cache"
+
+    word_key = Column(String(180), primary_key=True, index=True)
+    image_url = Column(Text, nullable=False, default="")
+    source = Column(String(64), nullable=False, default="none")  # wikipedia, wikimedia, none
+    fetched_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+

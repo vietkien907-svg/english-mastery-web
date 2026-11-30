@@ -37,7 +37,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./style.css?v=108.0">
+  <link rel="stylesheet" href="./style.css?v=109.0">
   <script>
     // Immediate Theme Initialization (Zero flicker — Default: Warm Paper Eye-Care)
     (function() {
@@ -236,6 +236,10 @@
           <i data-lucide="layers" class="w-4 h-4"></i>
           <span>Thẻ Từ</span>
         </button>
+        <button type="button" onclick="switchTab('pictureguess')" id="nav-btn-pictureguess" class="ni-tab-btn" title="Nhìn hình đoán từ đã học hôm nay">
+          <i data-lucide="image" class="w-4 h-4"></i>
+          <span>Nhìn Hình</span>
+        </button>
         <button type="button" onclick="switchTab('video')" id="nav-btn-video" class="ni-tab-btn" title="Bản tin truyền hình Vietnam Today (VTV4)">
           <i data-lucide="tv" class="w-4 h-4"></i>
           <span>Vietnam Today</span>
@@ -381,10 +385,14 @@
               Lật thẻ học 20 từ vựng mục tiêu theo chu kỳ giãn cách SuperMemo-2, đầy đủ phát âm IPA và câu ví dụ.
             </p>
           </div>
-          <div class="pt-2 border-t border-[#e2e8f0]">
+          <div class="pt-2 border-t border-[#e2e8f0] space-y-2">
             <button type="button" onclick="startTodayVocabMission()" id="btnStartVocabMission" class="ni-submit-btn w-full justify-center text-xs">
               <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
               <span id="btnStartVocabText">Bắt đầu học 20 từ</span>
+            </button>
+            <button type="button" onclick="openTodayPictureQuiz()" id="btnTodayPictureQuizQuick" class="ni-nav-btn w-full justify-center text-xs font-bold" style="border-color: var(--accent); color: var(--accent);">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span>🖼️ Nhìn hình đoán từ hôm nay</span>
             </button>
           </div>
         </div>
@@ -635,6 +643,10 @@
             <div id="returnTodayBtnContainer_flashcard" class="flex items-center"></div>
           </div>
 
+          <button onclick="openTodayPictureQuiz()" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 text-xs font-bold border border-amber-500/40 transition flex items-center gap-1.5 shadow active:scale-95" title="Ôn tập các từ hôm nay bằng trò chơi nhìn hình đoán từ">
+            <i data-lucide="image" class="w-3.5 h-3.5"></i>
+            <span>🖼️ Nhìn Hình Đoán Từ</span>
+          </button>
           <button onclick="openOcrWordModal()" class="px-3 py-2 rounded-xl bg-purple-600/30 hover:bg-purple-600 text-purple-300 hover:text-white text-xs font-bold border border-purple-500/40 transition flex items-center gap-1.5 shadow active:scale-95" title="Tải/chụp ảnh sách để AI tự bóc tách từ vựng">
             <i data-lucide="camera" class="w-3.5 h-3.5"></i>
             <span>📸 Quét Từ Ảnh</span>
@@ -904,6 +916,9 @@
             </div>
 
             <div class="my-auto space-y-2.5 text-left overflow-y-auto max-h-[250px] pr-1">
+              <!-- Hình ảnh minh họa trực quan theo từng từ -->
+              <div id="flashcardVisualWrap"></div>
+
               <!-- Nghĩa tiếng Việt -->
               <div class="bg-indigo-950/40 p-2.5 sm:p-3 rounded-xl border border-indigo-500/30">
                 <p class="text-[11px] uppercase tracking-wider text-amber-400 font-bold mb-1 flex items-center gap-1.5">
@@ -2197,6 +2212,8 @@
     <!-- ================= TAB: 8 TRÒ CHƠI DỊCH VIỆT–ANH THEO UNIT ================= -->
     <section id="tab-games" class="hidden space-y-4"></section>
 
+    <section id="tab-pictureguess" class="hidden space-y-4"></section>
+
     <!-- MODAL: GROQ API KEY CONFIGURATION (BYOK) -->
     <div id="spGroqSettingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4" onclick="if(event.target===this) SpeakingEngine.closeGroqModal()">
       <div class="bg-slate-900 border border-purple-500/30 rounded-3xl p-6 md:p-8 max-w-lg w-full shadow-2xl relative">
@@ -2625,6 +2642,10 @@
       <button type="button" onclick="switchTab('flashcard')" id="mob-btn-flashcard" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]">
         <i data-lucide="layers" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Thẻ Từ</span>
+      </button>
+      <button type="button" onclick="switchTab('pictureguess')" id="mob-btn-pictureguess" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Nhìn Hình Đoán Từ">
+        <i data-lucide="image" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold mt-1">Hình</span>
       </button>
       <button type="button" onclick="switchTab('video')" id="mob-btn-video" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Vietnam Today VTV4">
         <i data-lucide="tv" class="w-5 h-5"></i>
@@ -3674,32 +3695,33 @@
   </div>
 
 <!-- LOAD APPLICATION SCRIPTS -->
-  <script src="./data.js?v=108.0"></script>
-  <script src="./listening_data.js?v=108.0"></script>
-  <script src="./vietnam_today_data.js?v=108.0"></script>
-  <script src="./educational_channels_data.js?v=108.0"></script>
-  <script src="./international_news_videos.js?v=108.0"></script>
-  <script src="./bilingual_news_data.js?v=108.0"></script>
-  <script src="./reading_lexicon.js?v=108.0"></script>
-  <script src="./conversation_data.js?v=108.0"></script>
-  <script src="./speaking-forecast.js?v=108.0"></script>
-  <script src="./speaking-knowledge-bank.js?v=108.0"></script>
-  <script src="./speakout-speaking-data.js?v=108.0"></script>
-  <script src="./speaking-engine.js?v=108.0"></script>
-  <script src="./translation_bank_units.js?v=108.0"></script>
-  <script src="./translation_bank_media.js?v=108.0"></script>
-  <script src="./translation_bank_ielts.js?v=108.0"></script>
-  <script src="./translation_bank_trends.js?v=108.0"></script>
-  <script src="./translation-practice-engine.js?v=108.0"></script>
-  <script src="./read-aloud-engine.js?v=108.0"></script>
-  <script src="./vi-en-games-engine.js?v=108.0"></script>
-  <script src="./ocr-vocab-engine.js?v=108.0"></script>
-  <script src="./unit-review-engine.js?v=108.0"></script>
-  <script src="./focus-session-engine.js?v=108.0"></script>
-  <script src="./security-guard-engine.js?v=108.0"></script>
-  <script src="./auth-gate-engine.js?v=108.0"></script>
-  <script src="./streak-deadline-engine.js?v=108.0"></script>
-  <script src="./app.js?v=108.0"></script>
+  <script src="./data.js?v=109.0"></script>
+  <script src="./listening_data.js?v=109.0"></script>
+  <script src="./vietnam_today_data.js?v=109.0"></script>
+  <script src="./educational_channels_data.js?v=109.0"></script>
+  <script src="./international_news_videos.js?v=109.0"></script>
+  <script src="./bilingual_news_data.js?v=109.0"></script>
+  <script src="./reading_lexicon.js?v=109.0"></script>
+  <script src="./conversation_data.js?v=109.0"></script>
+  <script src="./speaking-forecast.js?v=109.0"></script>
+  <script src="./speaking-knowledge-bank.js?v=109.0"></script>
+  <script src="./speakout-speaking-data.js?v=109.0"></script>
+  <script src="./speaking-engine.js?v=109.0"></script>
+  <script src="./translation_bank_units.js?v=109.0"></script>
+  <script src="./translation_bank_media.js?v=109.0"></script>
+  <script src="./translation_bank_ielts.js?v=109.0"></script>
+  <script src="./translation_bank_trends.js?v=109.0"></script>
+  <script src="./translation-practice-engine.js?v=109.0"></script>
+  <script src="./read-aloud-engine.js?v=109.0"></script>
+  <script src="./vi-en-games-engine.js?v=109.0"></script>
+  <script src="./picture-vocab-engine.js?v=109.0"></script>
+  <script src="./ocr-vocab-engine.js?v=109.0"></script>
+  <script src="./unit-review-engine.js?v=109.0"></script>
+  <script src="./focus-session-engine.js?v=109.0"></script>
+  <script src="./security-guard-engine.js?v=109.0"></script>
+  <script src="./auth-gate-engine.js?v=109.0"></script>
+  <script src="./streak-deadline-engine.js?v=109.0"></script>
+  <script src="./app.js?v=109.0"></script>
   <script>
     lucide.createIcons();
     if (window.SpeakingEngine && typeof window.SpeakingEngine.init === 'function') {
@@ -3716,7 +3738,7 @@
         });
       }
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=108.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=109.0', { updateViaCache: 'none' })
           .then(reg => {
             try { reg.update(); } catch (e) {}
             document.addEventListener('visibilitychange', () => {

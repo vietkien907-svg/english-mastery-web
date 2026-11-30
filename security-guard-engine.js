@@ -27,7 +27,8 @@
     '#readaloud',
     '#reader',
     '#reading',
-    '#games'
+    '#games',
+    '#pictureguess'
   ]);
   const DANGEROUS_PATTERNS = [
     /javascript:/i,

@@ -1,6 +1,9 @@
 import datetime
+import json
 import random
 import re
+import urllib.parse
+import urllib.request
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -565,5 +568,149 @@ def get_shuffled_deck(
         "total_available": total_found,
         "returned_count": len(matching),
         "items": matching
+    }
+
+
+_BAD_IMG_URL_RX = re.compile(
+    r"(\.svg($|\?)|commons-logo|wiktionary|wiki-logo|disambig|question_book|ambox|padlock|edit-clear|symbol_|flag_of|location_map|coat_of_arms|signature\.png)",
+    re.IGNORECASE,
+)
+
+
+def _clean_word_for_image_lookup(raw_word: str) -> str:
+    txt = str(raw_word or "").strip()
+    txt = re.sub(r"\([^)]*\)", " ", txt)
+    txt = txt.split("/")[0].strip()
+    txt = re.sub(r"^(to|a|an|the)\s+", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\s+", " ", txt).strip(" .,:;!?\"'")
+    return txt[:120]
+
+
+def _is_good_vocab_image_url(url: str) -> bool:
+    if not url or not url.startswith(("https://", "http://")):
+        return False
+    if _BAD_IMG_URL_RX.search(url):
+        return False
+    return True
+
+
+def _fetch_external_word_image(clean_term: str, topic: str = "") -> tuple[str, str]:
+    headers = {"User-Agent": "EnglishMasteryHub/1.0 (https://english-mastery-web.onrender.com)"}
+    candidates = [clean_term]
+    if topic and len(clean_term.split()) == 1:
+        # Fallback query with topic if bare word misses
+        clean_topic = re.sub(r"[^a-zA-Z0-9\s]", " ", topic).strip()
+        if clean_topic and clean_topic.lower() != clean_term.lower():
+            candidates.append(f"{clean_term} {clean_topic.split()[0]}")
+
+    # 1. Wikipedia REST summary (exact article thumbnail)
+    for term in candidates[:1]:
+        slug = urllib.parse.quote(term.replace(" ", "_"), safe="")
+        wiki_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}"
+        try:
+            req = urllib.request.Request(wiki_url, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=2.2) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if data.get("type") != "disambiguation":
+                        thumb = (data.get("thumbnail") or {}).get("source") or ""
+                        if _is_good_vocab_image_url(thumb):
+                            return thumb, "wikipedia"
+        except Exception:
+            pass
+
+    # 2. Wikipedia Action API pageimages search (handles inflections, phrases & concrete nouns well)
+    for term in candidates:
+        qs = urllib.parse.urlencode(
+            {
+                "action": "query",
+                "generator": "search",
+                "gsrsearch": term,
+                "gsrlimit": 4,
+                "prop": "pageimages",
+                "pithumbsize": 480,
+                "pilicense": "any",
+                "format": "json",
+            }
+        )
+        search_url = f"https://en.wikipedia.org/w/api.php?{qs}"
+        try:
+            req = urllib.request.Request(search_url, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    pages = list(((data.get("query") or {}).get("pages") or {}).values())
+                    pages.sort(key=lambda p: p.get("index", 999))
+                    for p in pages:
+                        src = (p.get("thumbnail") or {}).get("source") or ""
+                        if _is_good_vocab_image_url(src):
+                            return src, "wikimedia"
+        except Exception:
+            pass
+
+    return "", "none"
+
+
+@router.get("/word-image")
+def get_word_illustration(
+    word: str = "",
+    topic: str = "",
+    cache_only: bool = False,
+    db: Session = Depends(get_db),
+):
+    """
+    Returns a cached or freshly fetched illustrative Wikimedia/Wikipedia thumbnail for a vocabulary word,
+    falling back gracefully to empty image_url (frontend renders deterministic SVG scene) when offline or abstract.
+    """
+    clean_term = _clean_word_for_image_lookup(word)
+    word_key = clean_term.lower()
+    if not word_key:
+        return {"word": word, "word_key": "", "image_url": "", "source": "none", "cached": True}
+
+    now = datetime.datetime.utcnow()
+    cached_row = db.query(models.WordImageCache).filter(
+        models.WordImageCache.word_key == word_key
+    ).first()
+
+    if cached_row:
+        age_days = (now - (cached_row.fetched_at or now)).days
+        ttl = 30 if cached_row.image_url else 7
+        if age_days < ttl:
+            return {
+                "word": word,
+                "word_key": word_key,
+                "image_url": cached_row.image_url or "",
+                "source": cached_row.source or "none",
+                "cached": True,
+            }
+
+    if cache_only:
+        return {"word": word, "word_key": word_key, "image_url": "", "source": "none", "cached": False}
+
+    image_url, source = _fetch_external_word_image(clean_term, topic)
+    try:
+        if cached_row:
+            cached_row.image_url = image_url
+            cached_row.source = source
+            cached_row.fetched_at = now
+        else:
+            db.add(
+                models.WordImageCache(
+                    word_key=word_key,
+                    image_url=image_url,
+                    source=source,
+                    fetched_at=now,
+                )
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    return {
+        "word": word,
+        "word_key": word_key,
+        "image_url": image_url,
+        "source": source,
+        "cached": False,
     }
 

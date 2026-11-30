@@ -353,6 +353,10 @@ def serve_read_aloud_engine():
 def serve_vi_en_games_engine():
     return FileResponse(os.path.join(FRONTEND_DIR, "vi-en-games-engine.js"), media_type="application/javascript", headers=NO_CACHE_HEADERS)
 
+@app.get("/picture-vocab-engine.js")
+def serve_picture_vocab_engine():
+    return FileResponse(os.path.join(FRONTEND_DIR, "picture-vocab-engine.js"), media_type="application/javascript", headers=NO_CACHE_HEADERS)
+
 @app.get("/mobile_qr.png")
 def serve_qr():
     qr_path = os.path.join(FRONTEND_DIR, "mobile_qr.png")

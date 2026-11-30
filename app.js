@@ -409,6 +409,22 @@ function updateDailyStreak(serverStreak, serverLastDate) {
 }
 
 async function triggerDailyCheckin() {
+  if (!isStreakDeviceAuthenticated()) {
+    if (typeof showToast === "function") {
+      showToast("⚠️ Vui lòng đăng nhập để ghi nhận & đồng bộ chuỗi Streak thật!", "warning");
+    }
+    return false;
+  }
+
+  if (!isTodayStudyActive()) {
+    if (typeof refreshDailyStreakDeadlineUI === "function") refreshDailyStreakDeadlineUI();
+    if (typeof showToast === "function") {
+      showToast("⏳ Chưa thể xác nhận Streak! Hãy hoàn thành ít nhất 1 bài học thật hôm nay (đánh giá SRS ≥ 10 thẻ Flashcard/Nhìn Hình, hoàn thành Dịch + Đọc lại, Speaking, Trò chơi hoặc Ôn Tập).", "warning");
+    }
+    if (typeof switchTab === "function") switchTab("today");
+    return false;
+  }
+
   let streak = updateDailyStreak();
 
   if (appState.authToken) {
@@ -419,7 +435,8 @@ async function triggerDailyCheckin() {
     }
   }
 
-  showToast(`🔥 Điểm danh ngày mới thành công! Chuỗi học liên tục: ${streak} ngày!`, "success");
+  showToast(`🔥 Xác nhận Streak thành công! Chuỗi học thật liên tục: ${streak} ngày!`, "success");
+  return true;
 }
 
 // ================= AUTHENTICATION & USER PROFILE =================
@@ -1952,7 +1969,40 @@ function getMaxCompletedCurriculumDay() {
   return maxD;
 }
 
-// Kiểm tra xem hôm nay học viên đã học hoặc hoàn thành nhiệm vụ nào chưa
+// Kiểm tra xem hôm nay học viên đã THỰC SỰ hoàn thành bài học / đánh giá SRS nào chưa (không tính lật thẻ lướt qua)
+function getTodayRatedWordsStorageKey() {
+  const todayStr = getLocalDateStr(new Date());
+  const email = ((typeof appState !== "undefined" && appState.currentUser && appState.currentUser.email) || localStorage.getItem("EMH_ACTIVE_ACCOUNT_EMAIL") || "guest").trim().toLowerCase();
+  return `EMH_SRS_RATED_${todayStr}_${email}`;
+}
+
+function getTodayRatedWordSet() {
+  const key = getTodayRatedWordsStorageKey();
+  const s = new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || "[]");
+    if (Array.isArray(raw)) {
+      raw.forEach(w => {
+        const clean = String(w || "").trim().toLowerCase();
+        if (clean) s.add(clean);
+      });
+    }
+  } catch (e) {}
+  return s;
+}
+
+function recordTodayRatedWord(wordStr) {
+  const clean = String(wordStr || "").trim().toLowerCase();
+  const s = getTodayRatedWordSet();
+  if (clean) {
+    s.add(clean);
+    try {
+      localStorage.setItem(getTodayRatedWordsStorageKey(), JSON.stringify(Array.from(s)));
+    } catch (e) {}
+  }
+  return s.size;
+}
+
 function isTodayStudyActive() {
   const now = new Date();
   const todayStr = getLocalDateStr(now);
@@ -1966,14 +2016,20 @@ function isTodayStudyActive() {
       return true;
     }
   }
-  // Kiểm tra ngày đang chọn
-  const curDay = (missionRegistry && missionRegistry.currentDay) ? missionRegistry.currentDay : 1;
-  const curStatus = getDayMissionStatus(curDay);
-  if (curStatus.isAllDone || curStatus.completedCount >= 1 || curStatus.videoDone || curStatus.translationDone || curStatus.readaloudDone) {
+  // Kiểm tra tối thiểu 10 thẻ SRS được đánh giá thật trong hôm nay
+  if (getTodayRatedWordSet().size >= 10) {
     return true;
   }
-  // Kiểm tra nếu đã lật flashcard hôm nay
-  if (appState.dayVocabStudied && appState.dayVocabStudied[curDay] && appState.dayVocabStudied[curDay].size > 0) {
+  // Kiểm tra ngày đang chọn nếu có cờ hoàn thành thực sự (không tự bật khi mới lướt xem thẻ hoặc mặc định grammar)
+  const curDay = (missionRegistry && missionRegistry.currentDay) ? missionRegistry.currentDay : 1;
+  const curUserEmail = ((typeof appState !== "undefined" && appState.currentUser && appState.currentUser.email) || localStorage.getItem("EMH_ACTIVE_ACCOUNT_EMAIL") || "").trim().toLowerCase();
+  if (!(curUserEmail === "tonguyenvu@265.com" && curDay <= 14)) {
+    const curStatus = getDayMissionStatus(curDay);
+    if (curStatus.vocabDone || curStatus.videoDone || curStatus.readingDone || curStatus.listeningDone || curStatus.translationDone || curStatus.readaloudDone || curStatus.translationReadaloudDone) {
+      return true;
+    }
+  }
+  if (appState.dayVocabRated && appState.dayVocabRated[curDay] && appState.dayVocabRated[curDay].size >= 10) {
     return true;
   }
   return false;
@@ -2077,11 +2133,11 @@ function syncDeadlineStreak(serverStreak, serverLastDate) {
         }, now);
       }
 
-      const officialToday = (typeof getOfficialTodayDay === "function") ? getOfficialTodayDay() : 1;
-      const todayStatus = getDayMissionStatus(officialToday);
-      const curDay = (missionRegistry && missionRegistry.currentDay) ? missionRegistry.currentDay : officialToday;
+      const curDay = (missionRegistry && missionRegistry.currentDay) ? missionRegistry.currentDay : 1;
       const curStatus = getDayMissionStatus(curDay);
-      const isCompletedFull = todayStatus.isAllDone || curStatus.isAllDone;
+      const syncEmail = ((appState.currentUser && appState.currentUser.email) || localStorage.getItem("EMH_ACTIVE_ACCOUNT_EMAIL") || "").trim().toLowerCase();
+      const isHostVuLegacyDay = (syncEmail === "tonguyenvu@265.com" && curDay <= 14);
+      const isCompletedFull = !isHostVuLegacyDay && curStatus.vocabDone && curStatus.videoDone && curStatus.translationReadaloudDone;
 
       const ev = window.StreakDeadlineEngine.evaluateDeadline(state, now);
       state = ev.state;
@@ -2123,7 +2179,7 @@ function getDayMissionStatus(dayNum) {
   const dNum = parseInt(dayNum, 10) || 1;
   const dStr = String(dNum);
   const data = (missionRegistry && missionRegistry.history) ? (missionRegistry.history[dStr] || {}) : {};
-  const isVocab = !!data.vocabDone || (data.vocabCount >= 20) || (data.vocabCount >= 10);
+  const isVocab = !!data.vocabDone || (data.vocabCount >= 20);
 
   // DEADLINE BẮT BUỘC: Xem bản tin thời sự tiếng Anh Vietnam Today VTV4 mỗi ngày (Hạn 22:00)
   const isVideo = !!data.videoDone || !!data.readingDone || (Array.isArray(data.completedVideos) && data.completedVideos.length > 0);
@@ -2151,7 +2207,7 @@ function getDayMissionStatus(dayNum) {
     readingDone: !!data.readingDone,
     readingDoneCount: data.readingDoneCount || (Array.isArray(data.completedReadings) ? data.completedReadings.length : (data.readingDone ? 3 : 0)),
     completedReadings: Array.isArray(data.completedReadings) ? data.completedReadings : [],
-    grammarDone: data.grammarDone !== undefined ? !!data.grammarDone : true,
+    grammarDone: data.grammarDone !== undefined ? !!data.grammarDone : (curUserEmail === "tonguyenvu@265.com" && dNum <= 14),
     completedGrammarTopics: Array.isArray(data.completedGrammarTopics) ? data.completedGrammarTopics : [],
     listeningDone: !!data.listeningDone,
     completedListeningTests: Array.isArray(data.completedListeningTests) ? data.completedListeningTests : [],
@@ -2224,25 +2280,25 @@ function toggleMissionDone(type) {
     setDayMissionStatus(curDay, {
       vocabDone: nextDone,
       vocabCount: nextDone ? 20 : 0
-    });
+    }, { skipStreakHook: true });
     if (nextDone) {
-      showToast(`✅ Đã đánh dấu hoàn thành 20 từ vựng Ngày ${curDay}`, "success");
+      showToast(`✅ Đã đánh dấu ghi chú 20 từ vựng Ngày ${curDay} (Lưu ý: Chuỗi Streak thật chỉ tăng khi bạn chấm SRS ≥ 10 thẻ hoặc hoàn thành bài học).`, "info");
     } else {
       showToast(`ℹ️ Đã bỏ đánh dấu 20 từ vựng Ngày ${curDay}`, "info");
     }
   } else if (type === "reading") {
     const nextDone = !curStatus.readingDone;
-    setDayMissionStatus(curDay, { readingDone: nextDone });
+    setDayMissionStatus(curDay, { readingDone: nextDone }, { skipStreakHook: true });
     if (nextDone) {
-      showToast(`✅ Đã đánh dấu hoàn thành Bài đọc Ngày ${curDay}`, "success");
+      showToast(`✅ Đã đánh dấu ghi chú hoàn thành Ngày ${curDay}`, "info");
     } else {
-      showToast(`ℹ️ Đã bỏ đánh dấu Bài đọc Ngày ${curDay}`, "info");
+      showToast(`ℹ️ Đã bỏ đánh dấu Ngày ${curDay}`, "info");
     }
   } else if (type === "grammar") {
     const nextDone = !curStatus.grammarDone;
-    setDayMissionStatus(curDay, { grammarDone: nextDone });
+    setDayMissionStatus(curDay, { grammarDone: nextDone }, { skipStreakHook: true });
     if (nextDone) {
-      showToast(`✅ Đã đánh dấu hoàn thành Ngữ pháp Ngày ${curDay}`, "success");
+      showToast(`✅ Đã đánh dấu ghi chú Ngữ pháp Ngày ${curDay}`, "info");
     } else {
       showToast(`ℹ️ Đã bỏ đánh dấu Ngữ pháp Ngày ${curDay}`, "info");
     }
@@ -3802,32 +3858,18 @@ function onVocabCardViewed() {
     appState.dayVocabStudied[curDay] = normalizeStudiedDaySet(curDay, appState.dayVocabStudied[curDay]);
   }
 
-  // Nếu là từ của ngày đang học
+  // Ghi nhận thẻ đã mở xem trong phiên (chỉ đánh dấu đã lướt xem, KHÔNG tự tick vocabDone / Streak khi chưa đánh giá SRS)
   const isCoreWord = (curWord.cardOrigin === "today" || !curWord.cardOrigin || curWord.sourceDay === curDay);
   const cleanWord = String(curWord.word || "").trim().toLowerCase();
   if (isCoreWord && cleanWord) {
     appState.dayVocabStudied[curDay].add(cleanWord);
   }
 
-  const studiedCount = appState.dayVocabStudied[curDay].size;
-  const curStatus = getDayMissionStatus(curDay);
-  const totalCore = 20;
-
-  if (studiedCount >= totalCore || curStatus.vocabDone) {
-    setDayMissionStatus(curDay, {
-      vocabDone: true,
-      vocabCount: Math.max(studiedCount, totalCore),
-      studiedIndices: Array.from(appState.dayVocabStudied[curDay])
-    });
-    if (!curStatus.vocabDone) {
-      showToast(`🎉 Xuất sắc! Bạn đã học đủ 20 từ vựng mục tiêu của Ngày ${curDay}! Đã ghi nhận hoàn thành Deadline!`, "success");
-    }
-  } else {
-    setDayMissionStatus(curDay, {
-      vocabCount: studiedCount,
-      studiedIndices: Array.from(appState.dayVocabStudied[curDay])
-    });
-  }
+  const viewedCount = appState.dayVocabStudied[curDay].size;
+  setDayMissionStatus(curDay, {
+    vocabViewedCount: viewedCount,
+    studiedIndices: Array.from(appState.dayVocabStudied[curDay])
+  }, { skipStreakHook: true });
 
   updateDailyMissionUI();
   updateDailyGoalChecklist();
@@ -5436,7 +5478,10 @@ async function rateSRS(score) {
 
   saveWordSRSState(curWord.word, srs);
 
-  // Ghi nhận từ vừa đánh giá vào danh sách đã học của ngày hiện tại trước khi chuyển thẻ
+  // Ghi nhận từ vừa đánh giá SRS thật (tách biệt hoàn toàn với việc chỉ bấm Next/xem lướt)
+  const lwRated = String(curWord.word || "").trim().toLowerCase();
+  const todayTotalRated = (typeof recordTodayRatedWord === "function") ? recordTodayRatedWord(lwRated) : 0;
+
   if (appState.studyMode === "daily_locked") {
     const curDay = missionRegistry.currentDay || 1;
     if (!appState.dayVocabStudied) appState.dayVocabStudied = {};
@@ -5444,29 +5489,49 @@ async function rateSRS(score) {
       const saved = missionRegistry.history[String(curDay)]?.studiedIndices || [];
       appState.dayVocabStudied[curDay] = normalizeStudiedDaySet(curDay, saved);
     }
-    const lw = String(curWord.word || "").trim().toLowerCase();
-    if (lw) appState.dayVocabStudied[curDay].add(lw);
+    if (lwRated) appState.dayVocabStudied[curDay].add(lwRated);
+
+    if (!appState.dayVocabRated) appState.dayVocabRated = {};
+    if (!appState.dayVocabRated[curDay]) {
+      const savedRated = missionRegistry.history[String(curDay)]?.ratedWords || [];
+      appState.dayVocabRated[curDay] = normalizeStudiedDaySet(curDay, savedRated);
+    }
+    if (lwRated) appState.dayVocabRated[curDay].add(lwRated);
   }
 
-  // Ghi nhận hoàn thành phiên tương ứng
-  recordSessionDone(activeSession);
+  // Chỉ ghi nhận hoàn thành phiên Sáng/Trưa/Tối sau khi đã chấm SRS tối thiểu 5 thẻ trong phiên
+  if (!appState._sessionRatingCounts) appState._sessionRatingCounts = {};
+  appState._sessionRatingCounts[activeSession] = (appState._sessionRatingCounts[activeSession] || 0) + 1;
+  if (appState._sessionRatingCounts[activeSession] >= 5) {
+    recordSessionDone(activeSession);
+  }
 
   // 1. TỰ ĐỘNG CHUYỂN THẺ NGAY LẬP TỨC (0ms latency, không cần bấm thêm nút nào)
   nextCard();
 
-  // 2. Tự động ghi nhận tiến độ học của ngày & đồng bộ chỉ số thực học
+  // 2. Chỉ đánh dấu vocabDone & kích hoạt Streak khi chấm SRS thật >= 10 từ (hoặc đủ bộ ngày nếu < 10 từ)
   if (appState.studyMode === "daily_locked") {
     const curDay = missionRegistry.currentDay;
     const curStatus = getDayMissionStatus(curDay);
-    const studiedCount = appState.dayVocabStudied?.[curDay]?.size || 0;
-    const isDone = studiedCount >= Math.min(20, words.length);
+    const ratedCount = appState.dayVocabRated?.[curDay]?.size || 0;
+    const minRatedForStreak = Math.min(10, Math.max(1, words.length));
+    const isDone = ratedCount >= minRatedForStreak;
     setDayMissionStatus(curDay, {
-      vocabCount: studiedCount,
+      vocabCount: Math.max(curStatus.vocabCount || 0, ratedCount),
       vocabDone: isDone || curStatus.vocabDone,
+      ratedWords: Array.from(appState.dayVocabRated?.[curDay] || []),
       studiedIndices: Array.from(appState.dayVocabStudied?.[curDay] || [])
     });
-  } else if (typeof scheduleLearnerDataSync === "function") {
-    scheduleLearnerDataSync(350);
+    if (isDone && !curStatus.vocabDone && typeof showToast === "function") {
+      showToast(`🎉 Tuyệt vời! Bạn đã đánh giá SRS ${ratedCount} từ vựng hôm nay! Chuỗi Streak thật đã được cập nhật!`, "success");
+    }
+  } else {
+    if (todayTotalRated >= 10 && typeof window.markDailyStreakTaskCompleted === "function") {
+      window.markDailyStreakTaskCompleted("flashcard", { skipMissionUpdate: true });
+    }
+    if (typeof scheduleLearnerDataSync === "function") {
+      scheduleLearnerDataSync(350);
+    }
   }
 
   // 3. Gửi sự kiện đánh giá độ nhớ (SRS) kèm đầy đủ metadata để Backend không bao giờ 404
@@ -8219,24 +8284,28 @@ function generateDailyQuiz() {
     let options = [];
     let correctOptionIdx = 0;
 
+    const safeMeaningVi = String(item.meaning_vi || item.vi || item.meaning || "").trim();
+    const safeMeaningEn = String(item.meaning_en || item.en || "").trim();
+    const safeAnyMeaning = safeMeaningVi || safeMeaningEn || String(item.example || item.word || "Từ vựng").trim();
+
     if (qType === 0) {
       // Type 0: Cho từ tiếng Anh -> Tìm nghĩa tiếng Việt
       questionTitle = `Nghĩa tiếng Việt của từ / cụm từ <span class="text-amber-300 font-bold">"${item.word}"</span> là gì?`;
       questionSubtitle = item.pron ? `Phát âm: ${formatPronHtml(item.pron)} • (${item.pos || "word"})` : `(${item.pos || "word"})`;
       
       const distractors = allGlobalWords
-        .filter(w => w.word !== item.word && w.meaning_vi)
-        .map(w => w.meaning_vi)
+        .filter(w => w.word !== item.word && (w.meaning_vi || w.vi || w.meaning))
+        .map(w => w.meaning_vi || w.vi || w.meaning)
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
-      const correctMeaning = item.meaning_vi || item.meaning_en;
+      const correctMeaning = safeAnyMeaning;
       options = [correctMeaning, ...distractors].sort(() => 0.5 - Math.random());
       correctOptionIdx = options.indexOf(correctMeaning);
     } else if (qType === 1) {
       // Type 1: Cho nghĩa tiếng Việt -> Chọn từ tiếng Anh
-      const cleanMeaning = (item.meaning_vi || item.meaning_en).split("(")[0].trim();
+      const cleanMeaning = safeAnyMeaning.split("(")[0].trim() || String(item.word || "");
       questionTitle = `Từ hoặc cụm từ tiếng Anh nào có nghĩa là: <span class="text-emerald-300 font-bold">"${cleanMeaning}"</span>?`;
-      questionSubtitle = `Định nghĩa EN: <em class="text-slate-300 not-italic font-medium">${item.meaning_en || "Vocabulary review"}</em>`;
+      questionSubtitle = `Định nghĩa EN: <em class="text-slate-300 not-italic font-medium">${safeMeaningEn || "Vocabulary review"}</em>`;
 
       const distractors = allGlobalWords
         .filter(w => w.word !== item.word)
@@ -8247,8 +8316,9 @@ function generateDailyQuiz() {
       correctOptionIdx = options.indexOf(item.word);
     } else {
       // Type 2: Context sentence cloze
-      const regex = new RegExp(item.word, "gi");
-      const masked = item.example.replace(regex, `<span class="px-2 py-0.5 rounded bg-slate-800 border-b-2 border-indigo-400 font-mono text-indigo-300 font-bold">[ ... ]</span>`);
+      const escapedWord = String(item.word || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escapedWord, "gi");
+      const masked = String(item.example || "").replace(regex, `<span class="px-2 py-0.5 rounded bg-slate-800 border-b-2 border-indigo-400 font-mono text-indigo-300 font-bold">[ ... ]</span>`);
       questionTitle = `Chọn từ thích hợp để hoàn thiện câu sau:`;
       questionSubtitle = `"${masked}"`;
 
@@ -8340,8 +8410,10 @@ function checkQuizAnswer(qIdx, selectedIdx, correctIdx, wordId) {
       resultBox.classList.remove("hidden");
     }
 
-    // Trigger daily checkin upon quiz completion
-    triggerDailyCheckin();
+    // Ghi nhận hoàn thành Ôn Tập để tích chuỗi Streak thật
+    if (typeof window.markDailyStreakTaskCompleted === "function") {
+      window.markDailyStreakTaskCompleted("review_quiz", { skipMissionUpdate: true });
+    }
   }
 }
 
@@ -13096,9 +13168,9 @@ function startSessionWorkflow(action) {
   } else if (action === "noon_listening") {
     switchTab("listening");
     showToast("🎧 Bắt đầu Luyện Nghe Buổi Trưa: Làm bài nghe chuẩn đề thi!", "info");
-  } else if (action === "evening_reader") {
-    switchTab("reader");
-    showToast("📖 Bắt đầu Buổi Tối: Luyện bài đọc hiểu song ngữ chuẩn VSTEP/IELTS!", "info");
+  } else if (action === "evening_review" || action === "evening_reader") {
+    switchTab("review");
+    showToast("📝 Bắt đầu Buổi Tối: Làm bài Ôn Tập tổng hợp & Chốt chuỗi Streak!", "info");
   } else if (action === "evening_flashcard") {
     if (typeof setFlashcardSessionFilter === "function") setFlashcardSessionFilter("evening");
     switchTab("flashcard");

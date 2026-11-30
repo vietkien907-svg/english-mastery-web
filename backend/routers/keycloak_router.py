@@ -228,10 +228,6 @@ def activate_keycloak_referral(
     referrer_name = ref_result["referrer_name"]
 
     current_user.referred_by = referrer_email
-    if (current_user.streak_count or 0) == 0:
-        current_user.streak_count = 1
-        current_user.longest_streak = max(1, current_user.longest_streak or 0)
-        current_user.last_active_date = datetime.date.today().isoformat()
     db.commit()
 
     return {

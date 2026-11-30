@@ -3,7 +3,8 @@
  * Real daily deadline streak enforcement + 3/month Streak Recovery (Freeze).
  * - Never auto-marks uncompleted days.
  * - Requires at least 1 core task ('vocab' | 'flashcard' | 'video' | 'reading' | 'grammar' |
- *   'listening' | 'speaking' | 'translation' | 'readaloud' | 'translation_readaloud')
+ *   'listening' | 'speaking' | 'translation' | 'readaloud' | 'translation_readaloud' |
+ *   'picture_quiz' | 'review_quiz' | 'games')
  *   before 23:59 local time each day to maintain & increment streak.
  * - Grants 3 Streak Recovery credits per calendar month (YYYY-MM), resetting automatically each new month.
  */
@@ -26,7 +27,10 @@
     'speaking',
     'translation',
     'readaloud',
-    'translation_readaloud'
+    'translation_readaloud',
+    'picture_quiz',
+    'review_quiz',
+    'games'
   ];
 
   function toValidDate(dateObj) {

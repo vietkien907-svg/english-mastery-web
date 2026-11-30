@@ -37,7 +37,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./style.css?v=109.0">
+  <link rel="stylesheet" href="./style.css?v=110.0">
   <script>
     // Immediate Theme Initialization (Zero flicker — Default: Warm Paper Eye-Care)
     (function() {
@@ -252,9 +252,9 @@
           <i data-lucide="book-open-check" class="w-4 h-4"></i>
           <span>Đọc Lại</span>
         </button>
-        <button type="button" onclick="switchTab('reader')" id="nav-btn-reading" class="ni-tab-btn" title="Kho Bài Đọc IELTS, VSTEP &amp; Study4">
-          <i data-lucide="file-text" class="w-4 h-4"></i>
-          <span>Bài Đọc</span>
+        <button type="button" onclick="switchTab('review')" id="nav-btn-review" class="ni-tab-btn" title="Ôn Tập Trắc Nghiệm &amp; Điền Từ theo Unit">
+          <i data-lucide="check-square" class="w-4 h-4"></i>
+          <span>Ôn Tập</span>
         </button>
         <button type="button" onclick="switchTab('games')" id="nav-btn-games" class="ni-tab-btn" title="8 Trò chơi dịch Việt–Anh theo Unit">
           <i data-lucide="gamepad-2" class="w-4 h-4"></i>
@@ -525,11 +525,11 @@
                   <span class="text-[11px] font-bold text-rose-700">🌙 Tối (22:00)</span>
                   <span id="sttSessionEvening" class="text-[11px] text-slate-400">Chưa xong</span>
                 </div>
-                <h4 class="font-bold text-xs text-[#0f172a] mt-1">Đọc & Giữ Streak</h4>
+                <h4 class="font-bold text-xs text-[#0f172a] mt-1">Ôn Tập &amp; Giữ Streak</h4>
                 <p class="text-[11px] text-[#64748b]">Chốt mục tiêu ngày</p>
               </div>
               <div class="grid grid-cols-2 gap-1">
-                <button type="button" onclick="startSessionWorkflow('evening_reader')" class="ni-nav-btn text-[10px] justify-center py-1">Đọc</button>
+                <button type="button" onclick="startSessionWorkflow('evening_review')" class="ni-nav-btn text-[10px] justify-center py-1">Ôn Tập</button>
                 <button type="button" onclick="startSessionWorkflow('evening_flashcard')" class="ni-nav-btn text-[10px] justify-center py-1">Chốt Thẻ</button>
               </div>
             </div>
@@ -2416,13 +2416,13 @@
               <div class="flex items-center gap-2.5">
                 <i data-lucide="flame" class="w-6 h-6 text-amber-400 fill-amber-400"></i>
                 <div>
-                  <div class="text-xs font-bold text-amber-300">Chuỗi ngày học liên tục (Streak)</div>
-                  <div class="text-[11px] text-amber-400/80" id="streakSubtext">Đăng nhập mỗi ngày để tích lũy chuỗi liên tục</div>
+                  <div class="text-xs font-bold text-amber-300">Chuỗi ngày học thật liên tục (Streak)</div>
+                  <div class="text-[11px] text-amber-400/80" id="streakSubtext">Hoàn thành bài học thật hôm nay trước 23:59 để tích lũy chuỗi liên tục</div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <span id="statStreakDisplay" class="text-base font-extrabold text-amber-400">0 ngày</span>
-                <button onclick="triggerDailyCheckin()" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-sm">Điểm danh ngay</button>
+                <button onclick="triggerDailyCheckin()" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-sm">Kiểm tra &amp; Xác nhận Streak</button>
               </div>
             </div>
             <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between gap-2 flex-wrap text-xs">
@@ -2630,45 +2630,48 @@
 
   <!-- ================= BOTTOM NAVIGATION BAR (MOBILE) ================= -->
   <footer class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 border-t border-[#ece8f1] px-2 py-1.5 shadow-lg backdrop-blur-md">
-    <div class="flex items-center justify-around gap-1 text-center py-0.5">
-      <button type="button" onclick="switchTab('speaking')" id="mob-btn-speaking" class="mob-tab active flex flex-col items-center py-1" title="Luyện Nói Speaking AI">
+    <div class="flex items-center justify-between gap-1 text-center py-0.5 overflow-x-auto no-scrollbar">
+      <button type="button" onclick="switchTab('speaking')" id="mob-btn-speaking" class="mob-tab active flex flex-col items-center py-1 shrink-0 min-w-[42px]" title="Luyện Nói Speaking AI">
         <i data-lucide="mic" class="w-5 h-5"></i>
-        <span class="text-[10px] font-bold mt-1">Luyện Nói</span>
+        <span class="text-[10px] font-bold mt-1">Nói</span>
       </button>
-      <button type="button" onclick="switchTab('today')" id="mob-btn-today" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]">
+      <button type="button" onclick="switchTab('today')" id="mob-btn-today" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]">
         <i data-lucide="calendar" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Hôm Nay</span>
       </button>
-      <button type="button" onclick="switchTab('flashcard')" id="mob-btn-flashcard" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]">
+      <button type="button" onclick="switchTab('flashcard')" id="mob-btn-flashcard" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]">
         <i data-lucide="layers" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Thẻ Từ</span>
       </button>
-      <button type="button" onclick="switchTab('pictureguess')" id="mob-btn-pictureguess" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Nhìn Hình Đoán Từ">
+      <button type="button" onclick="switchTab('pictureguess')" id="mob-btn-pictureguess" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Nhìn Hình Đoán Từ">
         <i data-lucide="image" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Hình</span>
       </button>
-      <button type="button" onclick="switchTab('video')" id="mob-btn-video" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Vietnam Today VTV4">
+      <button type="button" onclick="switchTab('video')" id="mob-btn-video" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Vietnam Today VTV4">
         <i data-lucide="tv" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">VTV4</span>
       </button>
-      <button type="button" onclick="switchTab('translation')" id="mob-btn-translation" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Dịch Việt–Anh">
+      <button type="button" onclick="switchTab('translation')" id="mob-btn-translation" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Dịch Việt–Anh">
         <i data-lucide="languages" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Dịch</span>
       </button>
-      <button type="button" onclick="switchTab('readaloud')" id="mob-btn-readaloud" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Đọc Lại">
+      <button type="button" onclick="switchTab('readaloud')" id="mob-btn-readaloud" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Đọc Lại">
         <i data-lucide="book-open-check" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Đọc Lại</span>
       </button>
-      <button type="button" onclick="switchTab('games')" id="mob-btn-games" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]" title="Trò Chơi Dịch">
+      <button type="button" onclick="switchTab('review')" id="mob-btn-review" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Ôn Tập Trắc Nghiệm &amp; Điền Từ">
+        <i data-lucide="check-square" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold mt-1">Ôn Tập</span>
+      </button>
+      <button type="button" onclick="switchTab('games')" id="mob-btn-games" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Trò Chơi Dịch">
         <i data-lucide="gamepad-2" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Chơi</span>
       </button>
       <button type="button" onclick="switchTab('conversation')" id="mob-btn-conversation" class="hidden"></button>
-      <button type="button" onclick="switchTab('profile')" id="mob-btn-profile" class="mob-tab flex flex-col items-center py-1 text-[#5f5870]">
+      <button type="button" onclick="switchTab('profile')" id="mob-btn-profile" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]">
         <i data-lucide="user" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Hồ Sơ</span>
       </button>
-      <button type="button" onclick="switchTab('review')" id="mob-btn-review" class="hidden"></button>
     </div>
   </footer>
 
@@ -3695,33 +3698,33 @@
   </div>
 
 <!-- LOAD APPLICATION SCRIPTS -->
-  <script src="./data.js?v=109.0"></script>
-  <script src="./listening_data.js?v=109.0"></script>
-  <script src="./vietnam_today_data.js?v=109.0"></script>
-  <script src="./educational_channels_data.js?v=109.0"></script>
-  <script src="./international_news_videos.js?v=109.0"></script>
-  <script src="./bilingual_news_data.js?v=109.0"></script>
-  <script src="./reading_lexicon.js?v=109.0"></script>
-  <script src="./conversation_data.js?v=109.0"></script>
-  <script src="./speaking-forecast.js?v=109.0"></script>
-  <script src="./speaking-knowledge-bank.js?v=109.0"></script>
-  <script src="./speakout-speaking-data.js?v=109.0"></script>
-  <script src="./speaking-engine.js?v=109.0"></script>
-  <script src="./translation_bank_units.js?v=109.0"></script>
-  <script src="./translation_bank_media.js?v=109.0"></script>
-  <script src="./translation_bank_ielts.js?v=109.0"></script>
-  <script src="./translation_bank_trends.js?v=109.0"></script>
-  <script src="./translation-practice-engine.js?v=109.0"></script>
-  <script src="./read-aloud-engine.js?v=109.0"></script>
-  <script src="./vi-en-games-engine.js?v=109.0"></script>
-  <script src="./picture-vocab-engine.js?v=109.0"></script>
-  <script src="./ocr-vocab-engine.js?v=109.0"></script>
-  <script src="./unit-review-engine.js?v=109.0"></script>
-  <script src="./focus-session-engine.js?v=109.0"></script>
-  <script src="./security-guard-engine.js?v=109.0"></script>
-  <script src="./auth-gate-engine.js?v=109.0"></script>
-  <script src="./streak-deadline-engine.js?v=109.0"></script>
-  <script src="./app.js?v=109.0"></script>
+  <script src="./data.js?v=110.0"></script>
+  <script src="./listening_data.js?v=110.0"></script>
+  <script src="./vietnam_today_data.js?v=110.0"></script>
+  <script src="./educational_channels_data.js?v=110.0"></script>
+  <script src="./international_news_videos.js?v=110.0"></script>
+  <script src="./bilingual_news_data.js?v=110.0"></script>
+  <script src="./reading_lexicon.js?v=110.0"></script>
+  <script src="./conversation_data.js?v=110.0"></script>
+  <script src="./speaking-forecast.js?v=110.0"></script>
+  <script src="./speaking-knowledge-bank.js?v=110.0"></script>
+  <script src="./speakout-speaking-data.js?v=110.0"></script>
+  <script src="./speaking-engine.js?v=110.0"></script>
+  <script src="./translation_bank_units.js?v=110.0"></script>
+  <script src="./translation_bank_media.js?v=110.0"></script>
+  <script src="./translation_bank_ielts.js?v=110.0"></script>
+  <script src="./translation_bank_trends.js?v=110.0"></script>
+  <script src="./translation-practice-engine.js?v=110.0"></script>
+  <script src="./read-aloud-engine.js?v=110.0"></script>
+  <script src="./vi-en-games-engine.js?v=110.0"></script>
+  <script src="./picture-vocab-engine.js?v=110.0"></script>
+  <script src="./ocr-vocab-engine.js?v=110.0"></script>
+  <script src="./unit-review-engine.js?v=110.0"></script>
+  <script src="./focus-session-engine.js?v=110.0"></script>
+  <script src="./security-guard-engine.js?v=110.0"></script>
+  <script src="./auth-gate-engine.js?v=110.0"></script>
+  <script src="./streak-deadline-engine.js?v=110.0"></script>
+  <script src="./app.js?v=110.0"></script>
   <script>
     lucide.createIcons();
     if (window.SpeakingEngine && typeof window.SpeakingEngine.init === 'function') {
@@ -3738,7 +3741,7 @@
         });
       }
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=109.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=110.0', { updateViaCache: 'none' })
           .then(reg => {
             try { reg.update(); } catch (e) {}
             document.addEventListener('visibilitychange', () => {

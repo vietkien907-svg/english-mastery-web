@@ -142,6 +142,39 @@ def bootstrap_host_admin():
             if (vu.longest_streak or 0) < 15:
                 vu.longest_streak = 15
         db.commit()
+
+        # Clean up any fake auto-ticked streak on accounts with zero real completed study
+        suspect_users = db.query(models.User).filter(
+            models.User.email != "tonguyenvu@265.com",
+            (
+                (models.User.streak_count > 0)
+                | (models.User.longest_streak > 0)
+                | (models.User.last_active_date.isnot(None))
+            ),
+        ).all()
+        cleaned_fake_streaks = False
+        for u in suspect_users:
+            has_reviews = db.query(models.ReviewEvent.id).filter(models.ReviewEvent.user_id == u.id).first() is not None
+            has_activity = db.query(models.DailyActivity.id).filter(
+                models.DailyActivity.user_id == u.id,
+                ((models.DailyActivity.reviews_count > 0) | (models.DailyActivity.goal_reached == True)),
+            ).first() is not None
+            has_counters = any([
+                (u.learned_words_count or 0) > 0,
+                (u.total_started_count or 0) > 0,
+                (u.completed_days_count or 0) > 0,
+                (u.translation_completed_count or 0) > 0,
+                (u.readaloud_completed_count or 0) > 0,
+                (u.speaking_completed_count or 0) > 0,
+            ])
+            if not (has_reviews or has_activity or has_counters):
+                u.streak_count = 0
+                u.longest_streak = 0
+                u.last_active_date = None
+                cleaned_fake_streaks = True
+        if cleaned_fake_streaks:
+            db.commit()
+
         referral_service.ensure_active_code(db, "tonguyenvu@265.com")
 
 

@@ -1,9 +1,10 @@
-const CACHE_NAME = 'english-mastery-v110.0';
+const CACHE_NAME = 'english-mastery-v111.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './data.js',
+  './unit_collocations_idioms_data.js',
   './listening_data.js',
   './vietnam_today_data.js',
   './educational_channels_data.js',

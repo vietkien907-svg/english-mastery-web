@@ -282,6 +282,10 @@ def serve_app_js():
 def serve_data_js():
     return FileResponse(os.path.join(FRONTEND_DIR, "data.js"), media_type="application/javascript")
 
+@app.get("/unit_collocations_idioms_data.js")
+def serve_unit_collocations_idioms_data():
+    return FileResponse(os.path.join(FRONTEND_DIR, "unit_collocations_idioms_data.js"), media_type="application/javascript")
+
 @app.get("/listening_data.js")
 def serve_listening_data():
     return FileResponse(os.path.join(FRONTEND_DIR, "listening_data.js"), media_type="application/javascript")

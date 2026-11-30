@@ -1832,9 +1832,17 @@ function setupQuizScopeSelector() {
   const quizSelect = document.getElementById("quizScopeSelect");
   if (!quizSelect) return;
 
+  const commonCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms().length : 0;
+  const allIdiomCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getAllTopicIdioms().length : 0;
+
   let html = `
+    <option value="just_studied">🎯 Toàn bộ từ vừa học (Đầy đủ 100%)</option>
+    <option value="current_unit">📚 Theo Unit đang chọn (Từ + Collocation &amp; Idiom)</option>
+    <option value="unit_phrases">✨ Collocation &amp; Idiom của Unit đang chọn</option>
+    <option value="common_idioms">💬 Thành ngữ &amp; Idiom thông dụng${commonCnt ? ` (${commonCnt} cụm)` : ''}</option>
+    <option value="selected_idiom_topic">📖 Chủ đề Collocation/Idiom đang chọn</option>
+    <option value="all_idioms">🔥 Toàn bộ Kho 29 Chủ đề Idiom &amp; Collocation${allIdiomCnt ? ` (${allIdiomCnt} cụm)` : ''}</option>
     <option value="today">⚡ Cần ôn hôm nay (SRS)</option>
-    <option value="current_unit">📚 Theo Unit đang chọn</option>
     <optgroup label="📅 Ôn tập lặp từ theo Tuần (Đầy đủ 7 ngày qua)">
   `;
 
@@ -1842,7 +1850,7 @@ function setupQuizScopeSelector() {
     const count = getWordsForWeek(b.week).length;
     html += `<option value="${b.id}">📅 Đề ôn ${b.label} (Đầy đủ ${count} từ)</option>`;
   });
-  html += `</optgroup>`;
+  html += `</optgroup><option value="shuffle_all">🎲 Xáo trộn tất cả từ vựng</option>`;
 
   quizSelect.innerHTML = html;
 }
@@ -4459,28 +4467,233 @@ function renderRoadmapGrid() {
   grid.innerHTML = html;
 }
 
-// ================= PHÒNG ÔN TẬP TỰ DO (CHỌN UNIT & XÁO TRỘN) =================
+// ================= PHÒNG ÔN TẬP TỰ DO (CHỌN UNIT, COLLOCATIONS & IDIOMS) =================
+function populateReviewIdiomTopics() {
+  const sel = document.getElementById("reviewIdiomTopicSelect");
+  if (!sel || !window.UnitCollocationsEngine) return;
+  const commonCnt = window.UnitCollocationsEngine.getCommonIdioms().length;
+  const allCnt = window.UnitCollocationsEngine.getAllTopicIdioms().length;
+  const topics = window.UnitCollocationsEngine.getTopicList();
+  let html = `<option value="common">💬 Thành ngữ &amp; Idiom thông dụng (${commonCnt} cụm)</option>`;
+  html += `<option value="all_idioms">🔥 Tất cả 29 chủ đề Collocation &amp; Idiom (${allCnt} cụm)</option>`;
+  topics.forEach(t => {
+    html += `<option value="topic_${t.topicId}">${t.topicTitle} (${t.count} cụm)</option>`;
+  });
+  sel.innerHTML = html;
+}
+
+function getReviewMergedItemsForUnit(uIdx, contentFilter) {
+  const units = window.APP_DATA?.units || [];
+  const unit = units[uIdx];
+  const rawWords = unit?.days ? unit.days.flatMap(d => d.words || []) : [];
+  const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+  const mode = contentFilter || appState.reviewContentFilter || "all";
+
+  if (mode === "phrases") return phrases;
+  if (mode === "vocab") {
+    const isPhr = window.UnitCollocationsEngine
+      ? w => window.UnitCollocationsEngine.isPhraseItem(w)
+      : () => false;
+    const onlyVocab = rawWords.filter(w => !isPhr(w));
+    return onlyVocab.length > 0 ? onlyVocab : rawWords;
+  }
+
+  // Merge vocab + curated/mapped Unit collocations & idioms without duplicate words
+  const seen = new Set();
+  const merged = [];
+  rawWords.forEach(w => {
+    const k = String(w.word || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      merged.push(w);
+    }
+  });
+  phrases.forEach(p => {
+    const k = String(p.word || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      merged.push(p);
+    }
+  });
+  return merged;
+}
+
+function setReviewContentFilter(filterMode) {
+  appState.reviewContentFilter = filterMode || "all";
+  const wrap = document.getElementById("reviewTypeFilterPills");
+  if (wrap) {
+    wrap.querySelectorAll("button[data-filter]").forEach(btn => {
+      const isAct = btn.getAttribute("data-filter") === appState.reviewContentFilter;
+      btn.className = isAct
+        ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white transition"
+        : "px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition";
+    });
+  }
+  const uIdx = parseInt(document.getElementById("reviewUnitSelect")?.value || "0", 10) || 0;
+  onReviewUnitChange(uIdx, { skipQuizRefresh: true });
+  if (appState.activeTab === "review" && typeof generateDailyQuiz === "function") {
+    generateDailyQuiz();
+  }
+}
+
+function onReviewIdiomTopicSelectChange(val) {
+  const scopeEl = document.getElementById("quizScopeSelect");
+  if (scopeEl && appState.activeTab === "review") {
+    scopeEl.value = val === "common" ? "common_idioms" : (val === "all_idioms" ? "all_idioms" : "selected_idiom_topic");
+    generateDailyQuiz();
+  }
+}
+
+function startUnitCollocationsFlashcard() {
+  const uIdx = parseInt(document.getElementById("reviewUnitSelect")?.value || appState.currentUnitIndex || 0, 10) || 0;
+  const unit = window.APP_DATA?.units?.[uIdx];
+  const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+  if (!phrases.length) {
+    showToast("Chưa có dữ liệu Collocation & Idiom cho Unit này.", "warning");
+    return;
+  }
+  appState.studyMode = "idioms";
+  appState.currentUnitIndex = uIdx;
+  appState.activeShuffledCards = shuffleArray([...phrases]);
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `✨ Collocation & Idiom · ${unit?.unitTitle || 'Unit'}`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${phrases.length} cụm`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+  showToast(`✨ Đã nạp ${phrases.length} Collocation & Idiom của ${unit?.unitTitle || 'Unit'}!`, "success");
+}
+
+function startCommonIdiomsFlashcard(shouldShuffle = true) {
+  const list = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms() : [];
+  if (!list.length) {
+    startDailyIdiomsStudy(2, shouldShuffle);
+    return;
+  }
+  appState.studyMode = "idioms";
+  appState.activeShuffledCards = shouldShuffle ? shuffleArray([...list]) : [...list];
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `💬 Thành ngữ & Idiom Thông Dụng`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${list.length} cụm (${shouldShuffle ? '🔀 Xáo trộn' : 'Chuẩn'})`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+  showToast(`💬 Đã nạp ${list.length} Idiom & Collocation thông dụng!`, "success");
+}
+
+function getSelectedIdiomTopicCards() {
+  const val = document.getElementById("reviewIdiomTopicSelect")?.value || "common";
+  if (!window.UnitCollocationsEngine) return [];
+  if (val === "common") return window.UnitCollocationsEngine.getCommonIdioms();
+  if (val === "all_idioms") return window.UnitCollocationsEngine.getAllTopicIdioms();
+  if (val.startsWith("topic_")) {
+    return window.UnitCollocationsEngine.getByTopicId(val.replace("topic_", ""));
+  }
+  return window.UnitCollocationsEngine.getCommonIdioms();
+}
+
+function startSelectedIdiomTopicFlashcard() {
+  const sel = document.getElementById("reviewIdiomTopicSelect");
+  const label = sel?.options?.[sel.selectedIndex]?.textContent || "Collocation & Idiom";
+  const cards = getSelectedIdiomTopicCards();
+  if (!cards.length) {
+    showToast("Chưa có cụm từ trong chủ đề này.", "warning");
+    return;
+  }
+  appState.studyMode = "idioms";
+  appState.activeShuffledCards = shuffleArray([...cards]);
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `📖 ${label}`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${cards.length} cụm`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+}
+
+function startSelectedIdiomTopicQuiz() {
+  const val = document.getElementById("reviewIdiomTopicSelect")?.value || "common";
+  const scopeEl = document.getElementById("quizScopeSelect");
+  if (scopeEl) {
+    scopeEl.value = val === "common" ? "common_idioms" : (val === "all_idioms" ? "all_idioms" : "selected_idiom_topic");
+  }
+  if (appState.activeTab !== "review") switchTab("review");
+  generateDailyQuiz();
+}
+
 function setupReviewSelectors() {
   const units = window.APP_DATA?.units || [];
   const uSel = document.getElementById("reviewUnitSelect");
+  populateReviewIdiomTopics();
   if (!uSel) return;
 
   let html = `<option value="">-- Chọn Unit muốn ôn tập --</option>`;
   units.forEach((u, idx) => {
-    html += `<option value="${idx}">${u.unitTitle} (${u.totalWords} từ)</option>`;
+    const phrCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(idx).length : 0;
+    html += `<option value="${idx}">${u.unitTitle} (${u.totalWords} từ${phrCnt ? ` + ${phrCnt} Idiom/Colloc` : ''})</option>`;
   });
   uSel.innerHTML = html;
   uSel.value = "0";
-  onReviewUnitChange("0");
+  onReviewUnitChange("0", { skipQuizRefresh: true });
   renderReviewShufflePills();
 }
 
-function onReviewUnitChange(val) {
-  const uIdx = parseInt(val) || 0;
+function onReviewUnitChange(val, opts) {
+  const uIdx = parseInt(val, 10) || 0;
+  appState.currentUnitIndex = uIdx;
   const unit = window.APP_DATA?.units?.[uIdx];
   const dSel = document.getElementById("reviewDaySelect");
+  const phrCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx).length : 0;
+  const wordCnt = unit?.days ? unit.days.reduce((s, d) => s + (d.words ? d.words.length : 0), 0) : 0;
+
   if (dSel && unit && unit.days) {
-    dSel.innerHTML = unit.days.map((d, idx) => `<option value="${idx}">${d.dayTitle}</option>`).join("");
+    let dayHtml = unit.days.map((d, idx) => `<option value="${idx}">${d.dayTitle}</option>`).join("");
+    dayHtml += `<option value="unit_phrases">✨ Collocation &amp; Idiom Unit này (${phrCnt} cụm)</option>`;
+    dayHtml += `<option value="all_merged">🔥 Tất cả Từ vựng + Collocation/Idiom (${wordCnt + phrCnt} thẻ)</option>`;
+    dSel.innerHTML = dayHtml;
+    if (appState.reviewContentFilter === "phrases") {
+      dSel.value = "unit_phrases";
+    } else if (appState.reviewContentFilter === "all") {
+      dSel.value = "all_merged";
+    }
+  }
+
+  const summaryEl = document.getElementById("reviewUnitPhraseSummary");
+  if (summaryEl && unit) {
+    summaryEl.innerText = `📚 ${unit.unitTitle}: ${wordCnt} từ vựng + ✨ ${phrCnt} Collocation & Idiom`;
+  }
+
+  if ((!opts || !opts.skipQuizRefresh) && appState.activeTab === "review" && typeof generateDailyQuiz === "function") {
+    const scopeEl = document.getElementById("quizScopeSelect");
+    if (scopeEl && (scopeEl.value === "current_unit" || scopeEl.value === "unit_phrases")) {
+      generateDailyQuiz();
+    }
   }
 }
 
@@ -4537,7 +4750,7 @@ function startReviewCluster(id, fromU, toU) {
 function startFreeFlashcardReview() {
   const uSel = document.getElementById("reviewUnitSelect");
   const dSel = document.getElementById("reviewDaySelect");
-  const uIdx = parseInt(uSel?.value || 0);
+  const uIdx = parseInt(uSel?.value || 0, 10) || 0;
   const dVal = dSel?.value || "0";
 
   appState.studyMode = "free_review";
@@ -4546,13 +4759,30 @@ function startFreeFlashcardReview() {
   appState.isFlipped = false;
 
   const unit = window.APP_DATA?.units?.[uIdx];
-  if (dVal === "all") {
-    const allWords = unit?.days?.flatMap(d => d.words) || [];
-    appState.activeShuffledCards = shuffleArray(allWords);
-    appState.currentDayIndex = "all";
+  const filterMode = appState.reviewContentFilter || "all";
+
+  if (dVal === "unit_phrases") {
+    const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+    appState.activeShuffledCards = shuffleArray([...phrases]);
+    appState.currentDayIndex = "unit_phrases";
+  } else if (dVal === "all_merged" || dVal === "all") {
+    const merged = getReviewMergedItemsForUnit(uIdx, filterMode);
+    appState.activeShuffledCards = shuffleArray([...merged]);
+    appState.currentDayIndex = "all_merged";
   } else {
-    appState.currentDayIndex = parseInt(dVal);
-    appState.activeShuffledCards = [];
+    const dIdx = parseInt(dVal, 10) || 0;
+    const dayWords = unit?.days?.[dIdx]?.words || [];
+    if (filterMode === "phrases") {
+      const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+      appState.activeShuffledCards = shuffleArray([...phrases]);
+    } else if (filterMode === "all") {
+      const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+      const dayPlusPhrases = [...dayWords, ...phrases.slice(0, 12)];
+      appState.activeShuffledCards = shuffleArray(dayPlusPhrases);
+    } else {
+      appState.activeShuffledCards = [...dayWords];
+    }
+    appState.currentDayIndex = dIdx;
   }
 
   const lockedBanner = document.getElementById("dailyMissionLockedBanner");
@@ -4563,11 +4793,15 @@ function startFreeFlashcardReview() {
   const titleEl = document.getElementById("currentUnitTitle");
   if (titleEl) titleEl.innerText = unit?.unitTitle || "Ôn tập Unit";
   const dayBadge = document.getElementById("currentDayBadge");
-  if (dayBadge) dayBadge.innerText = dVal === "all" ? "Toàn bộ Unit" : `Ngày ${parseInt(dVal) + 1}`;
+  if (dayBadge) {
+    if (dVal === "unit_phrases") dayBadge.innerText = `✨ Collocation & Idiom (${appState.activeShuffledCards.length} cụm)`;
+    else if (dVal === "all_merged" || dVal === "all") dayBadge.innerText = `Toàn Unit (${appState.activeShuffledCards.length} thẻ)`;
+    else dayBadge.innerText = `Ngày ${(parseInt(dVal, 10) || 0) + 1}`;
+  }
 
   switchTab("flashcard");
   renderFlashcard();
-  showToast(`📚 Đã nạp từ vựng Unit để ôn tập tự do!`, "info");
+  showToast(`📚 Đã nạp ${appState.activeShuffledCards.length} thẻ (từ vựng / collocation / idiom) để ôn tập!`, "info");
 }
 
 // ================= UNIT & FLASHCARD SYSTEM =================
@@ -4579,15 +4813,26 @@ function setupUnitSelectors() {
   const unitSelect = document.getElementById("unitSelect");
   if (!unitSelect) return;
 
-  let html = `<optgroup label="📅 Ôn tập lặp từ theo Tuần (Đầy đủ 7 ngày qua)">`;
+  let html = `<optgroup label="✨ Thành ngữ, Collocation &amp; Idiom (Thông dụng &amp; Theo chủ đề)">`;
+  if (window.UnitCollocationsEngine) {
+    const commonCnt = window.UnitCollocationsEngine.getCommonIdioms().length;
+    const allCnt = window.UnitCollocationsEngine.getAllTopicIdioms().length;
+    html += `<option value="common_idioms">💬 Thành ngữ &amp; Idiom thông dụng (${commonCnt} cụm)</option>`;
+    html += `<option value="all_idioms">🔥 Toàn bộ 29 chủ đề Idiom &amp; Collocation (${allCnt} cụm)</option>`;
+    window.UnitCollocationsEngine.getTopicList().forEach(t => {
+      html += `<option value="idiom_topic_${t.topicId}">📖 ${t.topicTitle} (${t.count} cụm)</option>`;
+    });
+  }
+  html += `</optgroup><optgroup label="📅 Ôn tập lặp từ theo Tuần (Đầy đủ 7 ngày qua)">`;
   WEEKLY_REVIEW_BLOCKS.forEach(b => {
     const count = getWordsForWeek(b.week).length;
     html += `<option value="${b.id}">📅 Ôn ${b.label} (${count} từ)</option>`;
   });
-  html += `</optgroup><optgroup label="📚 Học theo từng Unit riêng lẻ">`;
+  html += `</optgroup><optgroup label="📚 Học theo từng Unit riêng lẻ (kèm Collocation &amp; Idiom)">`;
 
   units.forEach((u, idx) => {
-    html += `<option value="${idx}">${u.unitTitle} (${u.totalWords} từ)</option>`;
+    const phrCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(idx).length : 0;
+    html += `<option value="${idx}">${u.unitTitle} (${u.totalWords} từ${phrCnt ? ` + ${phrCnt} cụm` : ''})</option>`;
   });
   html += `</optgroup>`;
 
@@ -4639,7 +4884,7 @@ function switchStudyMode(mode) {
     onUnitChange(mode);
   } else {
     if (unitSelect) {
-      if (typeof unitSelect.value === "string" && (unitSelect.value.startsWith("week_") || unitSelect.value.startsWith("shuffle_"))) {
+      if (typeof unitSelect.value === "string" && (unitSelect.value.startsWith("week_") || unitSelect.value.startsWith("shuffle_") || unitSelect.value.startsWith("idiom_") || unitSelect.value === "common_idioms" || unitSelect.value === "all_idioms")) {
         unitSelect.value = "0";
       }
       onUnitChange(unitSelect.value);
@@ -4647,8 +4892,65 @@ function switchStudyMode(mode) {
   }
 }
 
+function onFreeTypeFilterChange(filterVal) {
+  appState.flashcardFreeTypeFilter = filterVal || "all";
+  const unitSelect = document.getElementById("unitSelect");
+  const curVal = unitSelect ? unitSelect.value : String(appState.currentUnitIndex || 0);
+  if (filterVal === "phrases" && appState.studyMode === "unit") {
+    const daySelect = document.getElementById("daySelect");
+    if (daySelect && Array.from(daySelect.options).some(o => o.value === "unit_phrases")) {
+      daySelect.value = "unit_phrases";
+      onDayChange("unit_phrases");
+      return;
+    }
+  }
+  if (appState.studyMode === "free_review") {
+    const merged = getReviewMergedItemsForUnit(appState.currentUnitIndex || 0, filterVal || "all");
+    appState.activeShuffledCards = shuffleArray([...merged]);
+    appState.currentCardIndex = 0;
+    appState.isFlipped = false;
+    renderFlashcard();
+    updateDayProgressBadge();
+    return;
+  }
+  onUnitChange(curVal);
+}
+
 function onUnitChange(val) {
   const daySelect = document.getElementById("daySelect");
+
+  // Idioms & Collocations packs inside #unitSelect
+  if (val === "common_idioms" || val === "all_idioms" || (typeof val === "string" && val.startsWith("idiom_topic_"))) {
+    appState.studyMode = "idioms";
+    updateModeButtonsUI("unit");
+    let rawCards = [];
+    let label = "Thành ngữ & Collocations";
+    if (val === "common_idioms") {
+      rawCards = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms() : [];
+      label = "💬 Thành ngữ & Idiom thông dụng";
+    } else if (val === "all_idioms") {
+      rawCards = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getAllTopicIdioms() : [];
+      label = "🔥 Toàn bộ 29 chủ đề Idiom & Collocation";
+    } else {
+      const tid = val.replace("idiom_topic_", "");
+      rawCards = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getByTopicId(tid) : [];
+      const tMeta = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getTopicList().find(t => String(t.topicId) === String(tid)) : null;
+      label = tMeta ? tMeta.topicTitle : "Chủ đề Idiom & Collocation";
+    }
+    appState.activeShuffledCards = shuffleArray([...rawCards]);
+    appState.currentCardIndex = 0;
+    appState.isFlipped = false;
+    if (daySelect) {
+      daySelect.innerHTML = `<option value="all">Toàn bộ (${rawCards.length} cụm)</option>`;
+    }
+    const unitTitleEl = document.getElementById("currentUnitTitle");
+    if (unitTitleEl) unitTitleEl.innerText = label;
+    const badgeEl = document.getElementById("currentDayBadge");
+    if (badgeEl) badgeEl.innerText = `${rawCards.length} cụm`;
+    renderFlashcard();
+    showToast(`✨ Đã nạp ${rawCards.length} cụm từ & thành ngữ!`, "success");
+    return;
+  }
 
   // Check Weekly Review mode: week_1, week_2, ...
   const mWeek = typeof val === "string" && val.match(/^week_(\d+)$/);
@@ -4705,19 +5007,24 @@ function onUnitChange(val) {
     return;
   }
 
-  // Regular single unit mode
+  // Regular single unit mode (includes Unit Collocations & Idioms options)
   appState.studyMode = "unit";
   updateModeButtonsUI("unit");
-  appState.currentUnitIndex = parseInt(val) || 0;
-  const unit = window.APP_DATA?.units?.[appState.currentUnitIndex];
+  const uIdx = parseInt(val, 10) || 0;
+  appState.currentUnitIndex = uIdx;
+  const unit = window.APP_DATA?.units?.[uIdx];
+  const phrCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx).length : 0;
+  const wordCnt = unit?.days ? unit.days.reduce((s, d) => s + (d.words ? d.words.length : 0), 0) : 0;
 
   if (unit && unit.days && daySelect) {
-    daySelect.innerHTML = unit.days.map((d, idx) => `
-      <option value="${idx}">${d.dayTitle}</option>
-    `).join("");
+    let dayHtml = unit.days.map((d, idx) => `<option value="${idx}">${d.dayTitle}</option>`).join("");
+    dayHtml += `<option value="unit_phrases">✨ Collocation &amp; Idiom Unit này (${phrCnt} cụm)</option>`;
+    dayHtml += `<option value="all_merged">🔥 Tất cả Từ + Collocation/Idiom (${wordCnt + phrCnt} thẻ)</option>`;
+    daySelect.innerHTML = dayHtml;
   }
 
-  onDayChange(0);
+  const filterVal = appState.flashcardFreeTypeFilter || "all";
+  onDayChange(filterVal === "phrases" ? "unit_phrases" : 0);
 }
 
 function onDayChange(dayVal) {
@@ -4728,10 +5035,17 @@ function onDayChange(dayVal) {
   const unitTitleEl = document.getElementById("currentUnitTitle");
   const badgeEl = document.getElementById("currentDayBadge");
 
-  if (appState.studyMode.startsWith("shuffle_")) {
-    const [fromU, toU] = appState.shuffledRange;
-    if (unitTitleEl) unitTitleEl.innerText = `Xáo trộn: Unit ${fromU} – ${toU}`;
-    
+  if (appState.studyMode === "idioms") {
+    renderFlashcard();
+    updateDayProgressBadge();
+    return;
+  }
+
+  if (appState.studyMode.startsWith("shuffle_") || appState.studyMode.startsWith("week_")) {
+    if (appState.studyMode.startsWith("shuffle_")) {
+      const [fromU, toU] = appState.shuffledRange;
+      if (unitTitleEl) unitTitleEl.innerText = `Xáo trộn: Unit ${fromU} – ${toU}`;
+    }
     if (badgeEl) {
       if (dayVal === "all") {
         badgeEl.innerText = "Toàn bộ";
@@ -4741,13 +5055,37 @@ function onDayChange(dayVal) {
       }
     }
   } else {
-    const unit = window.APP_DATA?.units?.[appState.currentUnitIndex];
+    const uIdx = appState.currentUnitIndex || 0;
+    const unit = window.APP_DATA?.units?.[uIdx];
+    const filterVal = appState.flashcardFreeTypeFilter || document.getElementById("flashcardFreeTypeFilter")?.value || "all";
     if (unitTitleEl) unitTitleEl.innerText = unit?.unitTitle || "Unit";
-    const dNum = parseInt(dayVal) || 0;
-    if (badgeEl) badgeEl.innerText = `Ngày ${dNum + 1}`;
+
+    if (dayVal === "unit_phrases") {
+      const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+      appState.activeShuffledCards = shuffleArray([...phrases]);
+      if (badgeEl) badgeEl.innerText = `✨ Collocation & Idiom (${phrases.length} cụm)`;
+    } else if (dayVal === "all_merged") {
+      const merged = getReviewMergedItemsForUnit(uIdx, filterVal);
+      appState.activeShuffledCards = shuffleArray([...merged]);
+      if (badgeEl) badgeEl.innerText = `Toàn Unit (${merged.length} thẻ)`;
+    } else {
+      const dNum = parseInt(dayVal, 10) || 0;
+      const dayWords = unit?.days?.[dNum]?.words || [];
+      if (filterVal === "phrases") {
+        const phrases = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+        appState.activeShuffledCards = shuffleArray([...phrases]);
+      } else if (filterVal === "all" && window.UnitCollocationsEngine) {
+        const phrases = window.UnitCollocationsEngine.getForUnit(uIdx);
+        appState.activeShuffledCards = [...dayWords, ...phrases.slice(0, 8)];
+      } else {
+        appState.activeShuffledCards = [];
+      }
+      if (badgeEl) badgeEl.innerText = `Ngày ${dNum + 1}`;
+    }
   }
 
   renderFlashcard();
+  updateDayProgressBadge();
 }
 
 function updateDayProgressBadge() {
@@ -4757,17 +5095,23 @@ function updateDayProgressBadge() {
     const curIdx = appState.currentDayIndex;
     const selectedOpt = daySelect.options[daySelect.selectedIndex];
     const unit = window.APP_DATA?.units?.[appState.currentUnitIndex];
-    if (unit && unit.days && unit.days[curIdx]) {
+    if (curIdx !== "unit_phrases" && curIdx !== "all_merged" && unit && unit.days && unit.days[curIdx]) {
       const day = unit.days[curIdx];
       if (selectedOpt) {
-        selectedOpt.textContent = `${day.dayTitle} (${curWords.length} từ)`;
+        selectedOpt.textContent = `${day.dayTitle} (${curWords.length} thẻ)`;
       }
     }
   }
   const badgeEl = document.getElementById("currentDayBadge");
   if (badgeEl && appState.studyMode === "unit") {
-    const dNum = parseInt(appState.currentDayIndex) || 0;
-    badgeEl.innerText = `Ngày ${dNum + 1} (${curWords.length} từ)`;
+    if (appState.currentDayIndex === "unit_phrases") {
+      badgeEl.innerText = `✨ Collocation & Idiom (${curWords.length} cụm)`;
+    } else if (appState.currentDayIndex === "all_merged") {
+      badgeEl.innerText = `Toàn Unit (${curWords.length} thẻ)`;
+    } else {
+      const dNum = parseInt(appState.currentDayIndex, 10) || 0;
+      badgeEl.innerText = `Ngày ${dNum + 1} (${curWords.length} thẻ)`;
+    }
   }
 }
 
@@ -5051,6 +5395,12 @@ function getCurrentDayWords() {
   }
   if (appState.studyMode === "idioms") {
     return appState.activeShuffledCards || appState.idiomsStudy?.cards || [];
+  }
+  if (appState.studyMode === "free_review" && Array.isArray(appState.activeShuffledCards) && appState.activeShuffledCards.length > 0) {
+    return appState.activeShuffledCards;
+  }
+  if (appState.studyMode === "unit" && (appState.currentDayIndex === "unit_phrases" || appState.currentDayIndex === "all_merged" || (appState.flashcardFreeTypeFilter && appState.flashcardFreeTypeFilter !== "vocab")) && Array.isArray(appState.activeShuffledCards) && appState.activeShuffledCards.length > 0) {
+    return appState.activeShuffledCards;
   }
   if (appState.studyMode && (appState.studyMode.startsWith("week_") || appState.studyMode.startsWith("shuffle_"))) {
     const total = appState.activeShuffledCards || [];
@@ -8215,25 +8565,54 @@ function deleteCustomWordFromModal(word) {
 function generateDailyQuiz() {
   const scopeEl = document.getElementById("quizScopeSelect");
   const scope = scopeEl ? scopeEl.value : "just_studied";
+  const uIdx = parseInt(document.getElementById("reviewUnitSelect")?.value || appState.currentUnitIndex || 0, 10) || 0;
+  const filterMode = appState.reviewContentFilter || "all";
 
   let words = [];
-  if (scope === "just_studied") {
-    words = getCurrentDayWords();
+  if (scope === "unit_phrases") {
+    words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+  } else if (scope === "common_idioms") {
+    words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms() : [];
+  } else if (scope === "selected_idiom_topic") {
+    words = typeof getSelectedIdiomTopicCards === "function" ? getSelectedIdiomTopicCards() : [];
+  } else if (scope === "all_idioms") {
+    words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getAllTopicIdioms() : [];
+  } else if (scope === "just_studied") {
+    const base = getCurrentDayWords();
+    if (filterMode === "phrases") {
+      words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+    } else if (filterMode === "all" && window.UnitCollocationsEngine) {
+      const unitPhrases = window.UnitCollocationsEngine.getForUnit(uIdx);
+      words = [...(base || []), ...unitPhrases.slice(0, 12)];
+    } else {
+      words = base || [];
+    }
     if (!words || words.length === 0) {
-      const curU = window.APP_DATA?.units?.[appState.currentUnitIndex];
-      words = curU ? curU.days.flatMap(d => d.words) : [];
+      words = typeof getReviewMergedItemsForUnit === "function"
+        ? getReviewMergedItemsForUnit(uIdx, filterMode)
+        : (window.APP_DATA?.units?.[uIdx]?.days?.flatMap(d => d.words) || []);
     }
   } else if (scope === "current_unit") {
-    const curU = window.APP_DATA?.units?.[appState.currentUnitIndex];
-    words = curU ? curU.days.flatMap(d => d.words) : [];
+    words = typeof getReviewMergedItemsForUnit === "function"
+      ? getReviewMergedItemsForUnit(uIdx, filterMode)
+      : (window.APP_DATA?.units?.[uIdx]?.days?.flatMap(d => d.words) || []);
   } else if (scope === "today") {
-    if (appState.todayQueue && appState.todayQueue.length > 0) {
+    if (filterMode === "phrases" && window.UnitCollocationsEngine) {
+      words = window.UnitCollocationsEngine.getForUnit(uIdx);
+    } else if (appState.todayQueue && appState.todayQueue.length > 0) {
       words = appState.todayQueue;
     } else {
       words = getCurrentDayWords();
     }
   } else if (scope === "shuffle_all") {
-    words = window.APP_DATA?.units ? window.APP_DATA.units.flatMap(u => u.days.flatMap(d => d.words)) : [];
+    const allVocab = window.APP_DATA?.units ? window.APP_DATA.units.flatMap(u => u.days.flatMap(d => d.words)) : [];
+    if (filterMode === "phrases" && window.UnitCollocationsEngine) {
+      words = window.UnitCollocationsEngine.getAllTopicIdioms();
+    } else if (filterMode === "all" && window.UnitCollocationsEngine) {
+      words = [...allVocab, ...window.UnitCollocationsEngine.getCommonIdioms()];
+    } else {
+      words = allVocab;
+    }
   } else if (typeof scope === "string" && scope.match(/^week_(\d+)$/)) {
     const wNum = parseInt(scope.match(/^week_(\d+)$/)[1]);
     words = getWordsForWeek(wNum);
@@ -8251,32 +8630,38 @@ function generateDailyQuiz() {
   if (resultBox) resultBox.classList.add("hidden");
 
   if (!words || words.length === 0) {
-    container.innerHTML = `<div class="p-8 text-center text-slate-400 glass-panel rounded-2xl">Chưa có từ vựng phù hợp để tạo đề ôn tập. Hãy chọn bài học khác!</div>`;
+    container.innerHTML = `<div class="p-8 text-center text-slate-400 glass-panel rounded-2xl">Chưa có từ vựng hoặc thành ngữ phù hợp để tạo đề ôn tập. Hãy chọn Unit hoặc chủ đề khác!</div>`;
     return;
   }
 
   dailyQuizScore = 0;
   answeredQuestions = new Set();
 
-  // Quantity limit
+  // Quantity limit (cap very large decks when "all" is chosen so DOM stays smooth)
   const countEl = document.getElementById("quizCountSelect");
-  const countVal = countEl ? countEl.value : "all";
-  const maxQ = countVal === "all" ? words.length : Math.min(parseInt(countVal), words.length);
+  const countVal = countEl ? countEl.value : "20";
+  const maxQ = countVal === "all"
+    ? (words.length > 60 ? 60 : words.length)
+    : Math.min(parseInt(countVal, 10) || 20, words.length);
 
   // Deep shuffle words
   const quizPool = shuffleArray([...words]).slice(0, maxQ);
   const allGlobalWords = (window.APP_DATA?.units || []).flatMap(u => u.days.flatMap(d => d.words));
+  const phrasePool = words.filter(w => w && (w.isIdiom || w.pos === "idiom" || w.pos === "collocation"));
 
   let questionsHtml = `
     <div class="flex items-center justify-between px-2 text-xs text-slate-400">
-      <span>Đang ôn luyện <strong class="text-indigo-400">${quizPool.length} từ vựng</strong> (Đã xáo trộn ngẫu nhiên)</span>
-      <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">100% Đầy đủ từ</span>
+      <span>Đang ôn luyện <strong class="text-indigo-400">${quizPool.length} / ${words.length} mục</strong> (Từ vựng, Collocation &amp; Idiom)</span>
+      <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">Xáo trộn thông minh</span>
     </div>
   `;
 
   quizPool.forEach((item, qIdx) => {
-    // Random question type: 0: EN -> VI, 1: VI -> EN, 2: Context fill-in
-    const hasExample = item.example && item.example.toLowerCase().includes(item.word.toLowerCase());
+    const rawWord = String(item.word || "").trim();
+    const safeWordAttr = rawWord.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+    // Random question type: 0: EN -> VI, 1: VI -> EN, 2: Context fill-in (when real sentence example differs from bare phrase)
+    const exLower = String(item.example || "").toLowerCase();
+    const hasExample = item.example && exLower !== rawWord.toLowerCase() && exLower.includes(rawWord.toLowerCase());
     const qType = hasExample ? (qIdx % 3) : (qIdx % 2);
 
     let questionTitle = "";
@@ -8286,50 +8671,78 @@ function generateDailyQuiz() {
 
     const safeMeaningVi = String(item.meaning_vi || item.vi || item.meaning || "").trim();
     const safeMeaningEn = String(item.meaning_en || item.en || "").trim();
-    const safeAnyMeaning = safeMeaningVi || safeMeaningEn || String(item.example || item.word || "Từ vựng").trim();
+    const safeAnyMeaning = safeMeaningVi || safeMeaningEn || String(item.example || rawWord || "Từ vựng").trim();
+    const distractPool = (item.isIdiom && phrasePool.length >= 6) ? phrasePool : allGlobalWords;
 
     if (qType === 0) {
-      // Type 0: Cho từ tiếng Anh -> Tìm nghĩa tiếng Việt
-      questionTitle = `Nghĩa tiếng Việt của từ / cụm từ <span class="text-amber-300 font-bold">"${item.word}"</span> là gì?`;
+      // Type 0: Cho từ/cụm tiếng Anh -> Tìm nghĩa tiếng Việt
+      questionTitle = `Nghĩa tiếng Việt của ${item.pos === 'idiom' ? 'thành ngữ' : (item.pos === 'collocation' ? 'cụm từ' : 'từ / cụm từ')} <span class="text-amber-300 font-bold">"${rawWord}"</span> là gì?`;
       questionSubtitle = item.pron ? `Phát âm: ${formatPronHtml(item.pron)} • (${item.pos || "word"})` : `(${item.pos || "word"})`;
       
-      const distractors = allGlobalWords
-        .filter(w => w.word !== item.word && (w.meaning_vi || w.vi || w.meaning))
+      let distractors = distractPool
+        .filter(w => w.word !== rawWord && (w.meaning_vi || w.vi || w.meaning))
         .map(w => w.meaning_vi || w.vi || w.meaning)
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
+      if (distractors.length < 3) {
+        distractors = allGlobalWords
+          .filter(w => w.word !== rawWord && (w.meaning_vi || w.vi || w.meaning))
+          .map(w => w.meaning_vi || w.vi || w.meaning)
+          .sort(() => 0.5 - Math.random())
+          .slice(0, 3);
+      }
       const correctMeaning = safeAnyMeaning;
       options = [correctMeaning, ...distractors].sort(() => 0.5 - Math.random());
       correctOptionIdx = options.indexOf(correctMeaning);
     } else if (qType === 1) {
-      // Type 1: Cho nghĩa tiếng Việt -> Chọn từ tiếng Anh
-      const cleanMeaning = safeAnyMeaning.split("(")[0].trim() || String(item.word || "");
-      questionTitle = `Từ hoặc cụm từ tiếng Anh nào có nghĩa là: <span class="text-emerald-300 font-bold">"${cleanMeaning}"</span>?`;
-      questionSubtitle = `Định nghĩa EN: <em class="text-slate-300 not-italic font-medium">${safeMeaningEn || "Vocabulary review"}</em>`;
+      // Type 1: Cho nghĩa tiếng Việt -> Chọn từ / collocation / idiom tiếng Anh
+      const cleanMeaning = safeAnyMeaning.split("(")[0].trim() || rawWord;
+      questionTitle = `${item.isIdiom ? 'Collocation / Idiom' : 'Từ hoặc cụm từ'} tiếng Anh nào có nghĩa là: <span class="text-emerald-300 font-bold">"${cleanMeaning}"</span>?`;
+      questionSubtitle = `Định nghĩa EN: <em class="text-slate-300 not-italic font-medium">${safeMeaningEn || (item.sourceDayLabel || "Vocabulary & Idioms review")}</em>`;
 
-      const distractors = allGlobalWords
-        .filter(w => w.word !== item.word)
+      let distractors = distractPool
+        .filter(w => w.word !== rawWord)
         .map(w => w.word)
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
-      options = [item.word, ...distractors].sort(() => 0.5 - Math.random());
-      correctOptionIdx = options.indexOf(item.word);
+      if (distractors.length < 3) {
+        distractors = allGlobalWords
+          .filter(w => w.word !== rawWord)
+          .map(w => w.word)
+          .sort(() => 0.5 - Math.random())
+          .slice(0, 3);
+      }
+      options = [rawWord, ...distractors].sort(() => 0.5 - Math.random());
+      correctOptionIdx = options.indexOf(rawWord);
     } else {
       // Type 2: Context sentence cloze
-      const escapedWord = String(item.word || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const escapedWord = rawWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const regex = new RegExp(escapedWord, "gi");
       const masked = String(item.example || "").replace(regex, `<span class="px-2 py-0.5 rounded bg-slate-800 border-b-2 border-indigo-400 font-mono text-indigo-300 font-bold">[ ... ]</span>`);
-      questionTitle = `Chọn từ thích hợp để hoàn thiện câu sau:`;
+      questionTitle = `Chọn từ / cụm từ thích hợp để hoàn thiện câu sau:`;
       questionSubtitle = `"${masked}"`;
 
-      const distractors = allGlobalWords
-        .filter(w => w.word !== item.word)
+      let distractors = distractPool
+        .filter(w => w.word !== rawWord)
         .map(w => w.word)
         .sort(() => 0.5 - Math.random())
         .slice(0, 3);
-      options = [item.word, ...distractors].sort(() => 0.5 - Math.random());
-      correctOptionIdx = options.indexOf(item.word);
+      if (distractors.length < 3) {
+        distractors = allGlobalWords
+          .filter(w => w.word !== rawWord)
+          .map(w => w.word)
+          .sort(() => 0.5 - Math.random())
+          .slice(0, 3);
+      }
+      options = [rawWord, ...distractors].sort(() => 0.5 - Math.random());
+      correctOptionIdx = options.indexOf(rawWord);
     }
+
+    const posMeta = formatPosLabel(item.pos || item.type || "word");
+    const typeLabelText = item.pos === "idiom" ? "💬 Idiom" : (item.pos === "collocation" ? "🔗 Collocation" : (item.type || posMeta.vi || "Từ vựng"));
+    const typeBadgeCls = item.pos === "idiom"
+      ? "bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30"
+      : (item.pos === "collocation" ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30" : "bg-slate-800 text-slate-300");
 
     questionsHtml += `
       <div class="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3.5 shadow-sm" id="quiz-card-${qIdx}">
@@ -8339,10 +8752,10 @@ function generateDailyQuiz() {
             Câu hỏi ${qIdx + 1} / ${quizPool.length}
           </span>
           <div class="flex items-center gap-2">
-            <button onclick="speakText('${item.word}')" class="text-slate-400 hover:text-white transition p-1" title="Nghe phát âm">
+            <button onclick="speakText('${safeWordAttr}')" class="text-slate-400 hover:text-white transition p-1" title="Nghe phát âm">
               <i data-lucide="volume-2" class="w-4 h-4"></i>
             </button>
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold uppercase">${item.type || "Từ vựng"}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full ${typeBadgeCls} font-semibold uppercase">${typeLabelText}</span>
           </div>
         </div>
         <div>

@@ -652,25 +652,27 @@ test('T1-F12-01: 4 HTML files (index, flashcard, flashcards, speaking) have 100%
   }
 });
 
-test('T1-F12-02: sw.js uses CACHE_NAME "english-mastery-v110.0" and caches conversation_data.js + all 8 new JS files', () => {
+test('T1-F12-02: sw.js uses CACHE_NAME "english-mastery-v111.0" and caches conversation_data.js + all 8 new JS files', () => {
   const swCode = fs.readFileSync(repoPath('sw.js'), 'utf8');
   const { CACHE_NAME, ASSETS_TO_CACHE } = extractSwAssets(swCode);
-  assert.equal(CACHE_NAME, 'english-mastery-v110.0');
+  assert.equal(CACHE_NAME, 'english-mastery-v111.0');
   assert.ok(Array.isArray(ASSETS_TO_CACHE), 'ASSETS_TO_CACHE must be an array');
   const set = new Set(ASSETS_TO_CACHE);
   assert.ok(set.has('./conversation_data.js'), 'ASSETS_TO_CACHE missing ./conversation_data.js');
+  assert.ok(set.has('./unit_collocations_idioms_data.js'), 'ASSETS_TO_CACHE missing ./unit_collocations_idioms_data.js');
   for (const jsFile of NEW_JS_FILES) {
     assert.ok(set.has(`./${jsFile}`), `ASSETS_TO_CACHE missing ./${jsFile}`);
   }
 });
 
-test('T1-F12-03: index.html uses ?v=110.0 for style.css, all scripts (incl. 8 new JS), sw.js, and zero stale ?v=104.0..109.0', () => {
+test('T1-F12-03: index.html uses ?v=111.0 for style.css, all scripts (incl. 8 new JS), sw.js, and zero stale ?v=104.0..110.0', () => {
   const html = fs.readFileSync(repoPath('index.html'), 'utf8');
-  assert.ok(!html.includes('?v=104.0') && !html.includes('?v=105.0') && !html.includes('?v=106.0') && !html.includes('?v=107.0') && !html.includes('?v=108.0') && !html.includes('?v=109.0'), 'index.html still contains stale version references');
-  assert.ok(html.includes('./style.css?v=110.0'), 'index.html missing ./style.css?v=110.0');
-  assert.ok(html.includes('/sw.js?v=110.0'), 'index.html missing /sw.js?v=110.0');
+  assert.ok(!html.includes('?v=104.0') && !html.includes('?v=105.0') && !html.includes('?v=106.0') && !html.includes('?v=107.0') && !html.includes('?v=108.0') && !html.includes('?v=109.0') && !html.includes('?v=110.0'), 'index.html still contains stale version references');
+  assert.ok(html.includes('./style.css?v=111.0'), 'index.html missing ./style.css?v=111.0');
+  assert.ok(html.includes('./unit_collocations_idioms_data.js?v=111.0'), 'index.html missing ./unit_collocations_idioms_data.js?v=111.0');
+  assert.ok(html.includes('/sw.js?v=111.0'), 'index.html missing /sw.js?v=111.0');
   for (const jsFile of NEW_JS_FILES) {
-    assert.ok(html.includes(`./${jsFile}?v=110.0`), `index.html missing <script src="./${jsFile}?v=110.0">`);
+    assert.ok(html.includes(`./${jsFile}?v=111.0`), `index.html missing <script src="./${jsFile}?v=111.0">`);
   }
 });
 

@@ -1658,6 +1658,7 @@ function switchTab(tabId, isAutoBoot) {
   } else if (tabId === "video") {
     if (typeof renderVietnamTodaySelector === "function") renderVietnamTodaySelector();
   } else if (tabId === "review") {
+    if (typeof renderU1To8MasterPlan === "function") renderU1To8MasterPlan();
     generateDailyQuiz();
   } else if (tabId === "flashcard") {
     const curDay = missionRegistry.currentDay || 1;
@@ -1732,23 +1733,95 @@ function shuffleArray(array) {
   return arr;
 }
 
-function getWordsForUnitRange(fromUnit, toUnit) {
+function getWordsForUnitRange(fromUnit, toUnit, includePhrases = false) {
   const units = window.APP_DATA?.units || [];
   const words = [];
-  units.forEach(u => {
+  const seen = new Set();
+  units.forEach((u, uIdx) => {
     const m = u.unitTitle?.match(/Unit\s*(\d+)/i);
     if (m) {
-      const num = parseInt(m[1]);
+      const num = parseInt(m[1], 10);
       if (num >= fromUnit && num <= toUnit) {
         if (u.days) {
           u.days.forEach(d => {
-            if (d.words) words.push(...d.words);
+            if (d.words) {
+              d.words.forEach(w => {
+                const k = String(w.word || "").toLowerCase().trim();
+                if (k && !seen.has(k)) {
+                  seen.add(k);
+                  words.push(w);
+                }
+              });
+            }
+          });
+        }
+        if (includePhrases && window.UnitCollocationsEngine) {
+          window.UnitCollocationsEngine.getForUnit(uIdx).forEach(p => {
+            const k = String(p.word || "").toLowerCase().trim();
+            if (k && !seen.has(k)) {
+              seen.add(k);
+              words.push(p);
+            }
           });
         }
       }
     }
   });
   return words;
+}
+
+function getPhrasesForUnitRange(fromUnit, toUnit) {
+  if (!window.UnitCollocationsEngine) return [];
+  const units = window.APP_DATA?.units || [];
+  const out = [];
+  const seen = new Set();
+  units.forEach((u, uIdx) => {
+    const m = u.unitTitle?.match(/Unit\s*(\d+)/i);
+    const num = m ? parseInt(m[1], 10) : (uIdx + 1);
+    if (num >= fromUnit && num <= toUnit) {
+      window.UnitCollocationsEngine.getForUnit(uIdx).forEach(p => {
+        const k = String(p.word || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        if (k && !seen.has(k)) {
+          seen.add(k);
+          out.push(p);
+        }
+      });
+    }
+  });
+  return out;
+}
+
+function getWeakWordsForUnitRange(fromUnit, toUnit) {
+  const all = getWordsForUnitRange(fromUnit, toUnit, false);
+  const forgottenList = (typeof getForgottenWords === "function" ? getForgottenWords() : []) || [];
+  const skippedList = (typeof getSkippedWords === "function" ? getSkippedWords() : []) || [];
+  const forgottenSet = new Set(forgottenList.map(w => String(w.word || "").toLowerCase().trim()));
+  const skippedSet = new Set(skippedList.map(w => String(w.word || "").toLowerCase().trim()));
+
+  const prioritized = [];
+  const remaining = [];
+  all.forEach(w => {
+    const lw = String(w.word || "").toLowerCase().trim();
+    const srs = (typeof getWordSRSState === "function") ? getWordSRSState(w.word) : { level: 1, reps: 0 };
+    const isMarkedWeak = forgottenSet.has(lw) || skippedSet.has(lw) || (srs && srs.reps > 0 && srs.level <= 3);
+    if (isMarkedWeak) {
+      prioritized.push({
+        ...w,
+        _srsLevel: srs?.level || 1,
+        cardOriginText: forgottenSet.has(lw) ? "⚠️ Hay quên (U1–8)" : "⏳ Cần củng cố (U1–8)"
+      });
+    } else if (!srs || srs.reps === 0 || srs.level <= 3) {
+      remaining.push({
+        ...w,
+        _srsLevel: srs?.level || 2,
+        cardOriginText: "📌 Chưa thành thạo (U1–8)"
+      });
+    }
+  });
+
+  prioritized.sort((a, b) => (a._srsLevel || 1) - (b._srsLevel || 1));
+  if (prioritized.length >= 10) return prioritized;
+  return [...prioritized, ...remaining];
 }
 
 function showToast(message, type = "info") {
@@ -1814,6 +1887,18 @@ function renderShufflePills() {
     <button id="modeBtn_unit" onclick="switchStudyMode('unit')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow transition flex items-center gap-1 shrink-0">
       <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Từng Unit
     </button>
+    <button id="modeBtn_shuffle_1_8" onclick="switchStudyMode('shuffle_1_8')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 border border-emerald-500/40 transition flex items-center gap-1 shrink-0">
+      <i data-lucide="trophy" class="w-3.5 h-3.5"></i> Tổng Ôn U1–8
+    </button>
+    <button id="modeBtn_shuffle_1_4" onclick="switchStudyMode('shuffle_1_4')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 shrink-0">
+      🔀 Unit 1–4
+    </button>
+    <button id="modeBtn_shuffle_5_8" onclick="switchStudyMode('shuffle_5_8')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 shrink-0">
+      🔀 Unit 5–8
+    </button>
+    <button id="modeBtn_weak_1_8" onclick="switchStudyMode('weak_1_8')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:text-white hover:bg-rose-700 transition flex items-center gap-1 shrink-0">
+      ⚠️ Từ Yếu U1–8
+    </button>
   `;
 
   WEEKLY_REVIEW_BLOCKS.forEach(b => {
@@ -1834,11 +1919,23 @@ function setupQuizScopeSelector() {
 
   const commonCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms().length : 0;
   const allIdiomCnt = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getAllTopicIdioms().length : 0;
+  const u18Cnt = getWordsForUnitRange(1, 8, false).length;
 
   let html = `
     <option value="just_studied">🎯 Toàn bộ từ vừa học (Đầy đủ 100%)</option>
     <option value="current_unit">📚 Theo Unit đang chọn (Từ + Collocation &amp; Idiom)</option>
     <option value="unit_phrases">✨ Collocation &amp; Idiom của Unit đang chọn</option>
+    <optgroup label="🏆 Tổng Ôn 8 Unit Đầu (Lộ trình 6 ngày)">
+      <option value="shuffle_1_2">Ngày 1 · Cụm Unit 1–2 (Me &amp; Mine + Behaviour)</option>
+      <option value="shuffle_3_4">Ngày 2 · Cụm Unit 3–4 (Working Life + Fact/Fiction)</option>
+      <option value="shuffle_5_6">Ngày 3 · Cụm Unit 5–6 (Consumer + Places)</option>
+      <option value="shuffle_7_8">Ngày 4 · Cụm Unit 7–8 (Connect + Wisdom)</option>
+      <option value="phrases_1_8">Ngày 5 · Collocation &amp; Idiom Unit 1–8</option>
+      <option value="weak_1_8">⚠️ Quét Từ Yếu SRS Unit 1–8</option>
+      <option value="shuffle_1_4">🔀 Cụm Unit 1–4 (Gốc Đã Học)</option>
+      <option value="shuffle_5_8">🔀 Cụm Unit 5–8 (Nối Tiếp)</option>
+      <option value="shuffle_1_8">🏆 Thi Thử Tổng Ôn Unit 1–8 (${u18Cnt} từ)</option>
+    </optgroup>
     <option value="common_idioms">💬 Thành ngữ &amp; Idiom thông dụng${commonCnt ? ` (${commonCnt} cụm)` : ''}</option>
     <option value="selected_idiom_topic">📖 Chủ đề Collocation/Idiom đang chọn</option>
     <option value="all_idioms">🔥 Toàn bộ Kho 29 Chủ đề Idiom &amp; Collocation${allIdiomCnt ? ` (${allIdiomCnt} cụm)` : ''}</option>
@@ -3663,20 +3760,23 @@ function updateFlashcardBanner(dayNum) {
   const curStatus = getDayMissionStatus(curDay);
   const info = getDailyAssignedVocab(curDay);
 
-  const titleEl = document.getElementById("currentUnitTitle");
-  if (titleEl) titleEl.innerText = info.unitTitle;
+  const isDailyBannerMode = (!appState.studyMode || appState.studyMode === "daily_locked" || appState.studyMode === "roadmap");
+  if (isDailyBannerMode) {
+    const titleEl = document.getElementById("currentUnitTitle");
+    if (titleEl) titleEl.innerText = info.unitTitle;
 
-  const dayBadge = document.getElementById("currentDayBadge");
-  if (dayBadge) {
-    if (curDay === officialToday) {
-      dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-emerald-500/30 text-emerald-300 font-extrabold border border-emerald-400/60 ring-1 ring-emerald-400";
-      dayBadge.innerHTML = `🎯 Ngày ${curDay} [HÔM NAY]`;
-    } else if (curDay < officialToday) {
-      dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/40";
-      dayBadge.innerHTML = `📁 Ngày ${curDay} (${dayCal.formattedShort} - Ôn lại)`;
-    } else {
-      dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/40";
-      dayBadge.innerHTML = `🚀 Ngày ${curDay} (${dayCal.formattedShort} - Học vượt)`;
+    const dayBadge = document.getElementById("currentDayBadge");
+    if (dayBadge) {
+      if (curDay === officialToday) {
+        dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-emerald-500/30 text-emerald-300 font-extrabold border border-emerald-400/60 ring-1 ring-emerald-400";
+        dayBadge.innerHTML = `🎯 Ngày ${curDay} [HÔM NAY]`;
+      } else if (curDay < officialToday) {
+        dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/40";
+        dayBadge.innerHTML = `📁 Ngày ${curDay} (${dayCal.formattedShort} - Ôn lại)`;
+      } else {
+        dayBadge.className = "text-xs px-2.5 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/40";
+        dayBadge.innerHTML = `🚀 Ngày ${curDay} (${dayCal.formattedShort} - Học vượt)`;
+      }
     }
   }
 
@@ -4651,6 +4751,7 @@ function setupReviewSelectors() {
   const units = window.APP_DATA?.units || [];
   const uSel = document.getElementById("reviewUnitSelect");
   populateReviewIdiomTopics();
+  if (typeof renderU1To8MasterPlan === "function") renderU1To8MasterPlan();
   if (!uSel) return;
 
   let html = `<option value="">-- Chọn Unit muốn ôn tập --</option>`;
@@ -4699,11 +4800,223 @@ function onReviewUnitChange(val, opts) {
 
 function onReviewDayChange(val) {}
 
+// ================= LỘ TRÌNH TỔNG ÔN 8 UNIT ĐẦU (6 NGÀY TỐI ƯU) =================
+const FIRST_8_UNITS_6DAY_PLAN = [
+  { day: 1, title: "Ngày 1 · Cụm Unit 1–2", desc: "Me & Mine + Behaviour (~190 từ + Colloc/Idiom)", scope: "shuffle_1_2", fromU: 1, toU: 2, badge: "Gốc Đã Học" },
+  { day: 2, title: "Ngày 2 · Cụm Unit 3–4", desc: "Working Life + Fact/Fiction (~206 từ + Colloc/Idiom)", scope: "shuffle_3_4", fromU: 3, toU: 4, badge: "Gốc Đã Học" },
+  { day: 3, title: "Ngày 3 · Cụm Unit 5–6", desc: "Consumer + Places (~156 từ + Colloc/Idiom)", scope: "shuffle_5_6", fromU: 5, toU: 6, badge: "Nối Tiếp" },
+  { day: 4, title: "Ngày 4 · Cụm Unit 7–8", desc: "Connect + Wisdom (~174 từ + Colloc/Idiom)", scope: "shuffle_7_8", fromU: 7, toU: 8, badge: "Nối Tiếp" },
+  { day: 5, title: "Ngày 5 · Collocation, Idiom & Game", desc: "Tổng hợp Colloc/Idiom U1–8 + Nhìn Hình & 8 Trò chơi", scope: "phrases_1_8", fromU: 1, toU: 8, isDay5: true, badge: "Cụm & Hình" },
+  { day: 6, title: "Ngày 6 · Thi Thử & Từ Yếu U1–8", desc: "Quét Từ Yếu SRS (Lv 1–3) + Đề Tổng Ôn 726 từ U1–8", scope: "shuffle_1_8", fromU: 1, toU: 8, isDay6: true, badge: "Tổng Kết" }
+];
+
+function getU1To8StorageKey() {
+  const email = ((typeof appState !== "undefined" && appState.currentUser && appState.currentUser.email) || localStorage.getItem("EMH_ACTIVE_ACCOUNT_EMAIL") || "guest").trim().toLowerCase();
+  return `EMH_U1_U8_REVIEW_PROGRESS_V1_${email}`;
+}
+
+function getU1To8Progress() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(getU1To8StorageKey()) || "{}");
+    return (raw && typeof raw === "object") ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function setU1To8PlanDayDone(dayNum, isDone) {
+  const prog = getU1To8Progress();
+  prog[String(dayNum)] = !!isDone;
+  try {
+    localStorage.setItem(getU1To8StorageKey(), JSON.stringify(prog));
+  } catch (e) {}
+  renderU1To8MasterPlan();
+}
+
+function toggleU1To8PlanDayDone(dayNum) {
+  const prog = getU1To8Progress();
+  const next = !prog[String(dayNum)];
+  setU1To8PlanDayDone(dayNum, next);
+  showToast(
+    next
+      ? `✅ Đã đánh dấu xong Ngày ${dayNum} trong Lộ trình Tổng Ôn 8 Unit! (Chuỗi Streak thật chỉ tăng khi chấm SRS ≥ 10 thẻ hoặc hoàn thành Quiz).`
+      : `ℹ️ Đã bỏ đánh dấu Ngày ${dayNum} trong Lộ trình Tổng Ôn 8 Unit.`,
+    "info"
+  );
+}
+
+function markU1To8ScopeCompleted(scope) {
+  const step = FIRST_8_UNITS_6DAY_PLAN.find(s => s.scope === scope);
+  if (step) {
+    setU1To8PlanDayDone(step.day, true);
+  }
+}
+
+function renderU1To8MasterPlan() {
+  const grid = document.getElementById("first8UnitsPlanGrid");
+  const badge = document.getElementById("u18ProgressBadge");
+  const weakBtnLbl = document.getElementById("u18WeakWordsBtnLabel");
+  const prog = getU1To8Progress();
+
+  const weakCount = (typeof getWeakWordsForUnitRange === "function") ? getWeakWordsForUnitRange(1, 8).length : 0;
+  if (weakBtnLbl) {
+    weakBtnLbl.innerText = `Quét Từ Yếu U1–8 (${weakCount})`;
+  }
+
+  let doneCount = 0;
+  FIRST_8_UNITS_6DAY_PLAN.forEach(s => { if (prog[String(s.day)]) doneCount += 1; });
+  if (badge) {
+    badge.innerText = `${doneCount} / 6 Ngày xong`;
+    badge.className = doneCount >= 6
+      ? "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-extrabold"
+      : "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold";
+  }
+
+  if (!grid) return;
+  grid.innerHTML = FIRST_8_UNITS_6DAY_PLAN.map(s => {
+    const isDone = !!prog[String(s.day)];
+    const cardBorder = isDone ? "border-emerald-500/60 bg-emerald-950/25" : "border-slate-800 bg-slate-900/75";
+    const extraBtns = s.isDay5
+      ? `<button type="button" onclick="startU1To8PictureQuiz()" class="px-2 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/35 text-[11px] font-bold transition">🖼️ Nhìn Hình</button>
+         <button type="button" onclick="startU1To8Games()" class="px-2 py-1 rounded-lg bg-purple-600/25 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/35 text-[11px] font-bold transition">🎮 Trò Chơi</button>`
+      : (s.isDay6
+          ? `<button type="button" onclick="startWeakWordsU1To8Flashcard()" class="px-2 py-1 rounded-lg bg-rose-600/25 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/35 text-[11px] font-bold transition">⚠️ Từ Yếu</button>`
+          : "");
+
+    return `
+      <div class="p-3.5 rounded-xl border ${cardBorder} flex flex-col justify-between space-y-2.5 transition">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold ${isDone ? 'text-emerald-300' : 'text-white'}">${s.title}</span>
+            <button type="button" onclick="toggleU1To8PlanDayDone(${s.day})" class="text-[10px] px-2 py-0.5 rounded-full border font-bold transition ${isDone ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-emerald-400'}">
+              ${isDone ? '✓ Đã xong' : '○ Đánh dấu'}
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-snug">${s.desc}</p>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800/70">
+          <button type="button" onclick="startU1To8DayFlashcard(${s.day})" class="px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/40 text-[11px] font-bold transition">
+            🃏 Thẻ
+          </button>
+          <button type="button" onclick="startU1To8DayQuiz(${s.day})" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/40 text-[11px] font-bold transition">
+            📝 Quiz
+          </button>
+          ${extraBtns}
+        </div>
+      </div>
+    `;
+  }).join("");
+  if (window.lucide) lucide.createIcons();
+}
+
+function startU1To8DayFlashcard(dayNum) {
+  const step = FIRST_8_UNITS_6DAY_PLAN.find(s => s.day === dayNum) || FIRST_8_UNITS_6DAY_PLAN[0];
+  let cards = [];
+  if (step.scope === "phrases_1_8") {
+    cards = getPhrasesForUnitRange(1, 8);
+    appState.studyMode = "phrases_1_8";
+  } else {
+    const includePhrases = (appState.reviewContentFilter || "all") === "all";
+    if (appState.reviewContentFilter === "phrases") {
+      cards = getPhrasesForUnitRange(step.fromU, step.toU);
+    } else {
+      cards = getWordsForUnitRange(step.fromU, step.toU, includePhrases);
+    }
+    appState.studyMode = step.scope;
+    appState.shuffledRange = [step.fromU, step.toU];
+  }
+  appState.activeShuffledCards = shuffleArray([...cards]);
+  appState.currentDayIndex = "all";
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `🏆 ${step.title}`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${cards.length} thẻ (Xáo trộn)`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+  showToast(`🚀 Đã nạp ${cards.length} thẻ cho ${step.title}! Chấm SRS ≥ 10 thẻ để ghi nhận Streak thật.`, "success");
+}
+
+function startU1To8DayQuiz(dayNum) {
+  const step = FIRST_8_UNITS_6DAY_PLAN.find(s => s.day === dayNum) || FIRST_8_UNITS_6DAY_PLAN[0];
+  const scopeEl = document.getElementById("quizScopeSelect");
+  if (scopeEl) {
+    scopeEl.value = step.scope;
+  }
+  if (appState.activeTab !== "review") switchTab("review");
+  else generateDailyQuiz();
+  const qc = document.getElementById("quizContainer");
+  if (qc) qc.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function startU1To8MasterQuiz() {
+  startU1To8DayQuiz(6);
+}
+
+function startWeakWordsU1To8Flashcard() {
+  const weakCards = getWeakWordsForUnitRange(1, 8);
+  appState.studyMode = "weak_1_8";
+  appState.activeShuffledCards = [...weakCards];
+  appState.currentDayIndex = "all";
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `⚠️ Quét Từ Yếu SRS Unit 1–8`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${weakCards.length} từ ưu tiên`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+  showToast(`⚠️ Đã lọc ${weakCards.length} từ cần củng cố nhất trong Unit 1–8!`, "info");
+}
+
+function startU1To8PictureQuiz() {
+  switchTab("pictureguess");
+  if (window.PictureVocabEngine && typeof window.PictureVocabEngine.startRound === "function") {
+    const pool = shuffleArray(getWordsForUnitRange(1, 8, false)).slice(0, 20);
+    window.PictureVocabEngine.startRound({ customDeck: pool, scopeLabel: "Tổng Ôn Unit 1–8" });
+  }
+}
+
+function startU1To8Games() {
+  switchTab("games");
+  if (window.ViEnGamesEngine && typeof window.ViEnGamesEngine.init === "function") {
+    window.ViEnGamesEngine.init();
+  }
+}
+
 function renderReviewShufflePills() {
   const container = document.getElementById("reviewClusterPills");
   if (!container) return;
 
-  let html = "";
+  let html = `
+    <button onclick="startU1To8DayFlashcard(6)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 transition flex items-center gap-1 shrink-0 border border-emerald-500/40">
+      🏆 Tổng Ôn Unit 1–8 (726 từ)
+    </button>
+    <button onclick="startReviewClusterRange(1, 4)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-200 hover:text-white bg-indigo-950/50 hover:bg-indigo-600 transition flex items-center gap-1 shrink-0 border border-indigo-500/30">
+      🔀 Cụm Unit 1–4
+    </button>
+    <button onclick="startReviewClusterRange(5, 8)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-200 hover:text-white bg-indigo-950/50 hover:bg-indigo-600 transition flex items-center gap-1 shrink-0 border border-indigo-500/30">
+      🔀 Cụm Unit 5–8
+    </button>
+    <button onclick="startWeakWordsU1To8Flashcard()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-200 hover:text-white bg-rose-950/50 hover:bg-rose-600 transition flex items-center gap-1 shrink-0 border border-rose-500/30">
+      ⚠️ Từ Yếu U1–8
+    </button>
+  `;
   WEEKLY_REVIEW_BLOCKS.forEach(b => {
     const count = getWordsForWeek(b.week).length;
     html += `
@@ -4714,6 +5027,33 @@ function renderReviewShufflePills() {
   });
   container.innerHTML = html;
   if (window.lucide) lucide.createIcons();
+}
+
+function startReviewClusterRange(fromU, toU) {
+  const includePhrases = (appState.reviewContentFilter || "all") === "all";
+  const cards = (appState.reviewContentFilter === "phrases")
+    ? getPhrasesForUnitRange(fromU, toU)
+    : getWordsForUnitRange(fromU, toU, includePhrases);
+  appState.studyMode = `shuffle_${fromU}_${toU}`;
+  appState.shuffledRange = [fromU, toU];
+  appState.activeShuffledCards = shuffleArray([...cards]);
+  appState.currentDayIndex = "all";
+  appState.currentCardIndex = 0;
+  appState.isFlipped = false;
+
+  const lockedBanner = document.getElementById("dailyMissionLockedBanner");
+  if (lockedBanner) lockedBanner.classList.add("hidden");
+  const freeArea = document.getElementById("freeReviewSelectorArea");
+  if (freeArea) freeArea.classList.remove("hidden");
+
+  const titleEl = document.getElementById("currentUnitTitle");
+  if (titleEl) titleEl.innerText = `🔀 Xáo trộn Cụm Unit ${fromU} – ${toU}`;
+  const dayBadge = document.getElementById("currentDayBadge");
+  if (dayBadge) dayBadge.innerText = `${cards.length} thẻ`;
+
+  switchTab("flashcard");
+  renderFlashcard();
+  showToast(`🔀 Đã nạp ${cards.length} thẻ của Cụm Unit ${fromU} – ${toU}!`, "success");
 }
 
 // Bắt đầu ôn tập lặp từ theo tuần: Gộp đủ 100% từ vựng của 7 ngày qua không thiếu một từ nào
@@ -4813,7 +5153,13 @@ function setupUnitSelectors() {
   const unitSelect = document.getElementById("unitSelect");
   if (!unitSelect) return;
 
-  let html = `<optgroup label="✨ Thành ngữ, Collocation &amp; Idiom (Thông dụng &amp; Theo chủ đề)">`;
+  let html = `<optgroup label="🏆 Tổng Ôn 8 Unit Đầu (Lộ trình 6 ngày)">
+    <option value="shuffle_1_8">🏆 Tổng Ôn Unit 1–8 (Đầy đủ 726 từ)</option>
+    <option value="shuffle_1_4">🔀 Cụm Unit 1–4 (Me &amp; Mine → Fact/Fiction)</option>
+    <option value="shuffle_5_8">🔀 Cụm Unit 5–8 (Consumer → Wisdom)</option>
+    <option value="phrases_1_8">✨ Collocation &amp; Idiom Unit 1–8</option>
+    <option value="weak_1_8">⚠️ Quét Từ Yếu SRS Unit 1–8</option>
+  </optgroup><optgroup label="✨ Thành ngữ, Collocation &amp; Idiom (Thông dụng &amp; Theo chủ đề)">`;
   if (window.UnitCollocationsEngine) {
     const commonCnt = window.UnitCollocationsEngine.getCommonIdioms().length;
     const allCnt = window.UnitCollocationsEngine.getAllTopicIdioms().length;
@@ -4862,7 +5208,15 @@ function updateModeButtonsUI(mode) {
     }
   });
 
-  if (mode && (mode.startsWith("week_") || mode.startsWith("shuffle_"))) {
+  ["shuffle_1_8", "shuffle_1_4", "shuffle_5_8", "weak_1_8"].forEach(k => {
+    const btn = document.getElementById(`modeBtn_${k}`);
+    if (btn) {
+      btn.classList.remove(...activeClasses);
+      btn.classList.add(...inactiveClasses);
+    }
+  });
+
+  if (mode && (mode.startsWith("week_") || mode.startsWith("shuffle_") || mode === "weak_1_8" || mode === "phrases_1_8")) {
     const activeBtn = document.getElementById(`modeBtn_${mode}`);
     if (activeBtn) {
       activeBtn.classList.remove(...inactiveClasses);
@@ -4879,12 +5233,12 @@ function updateModeButtonsUI(mode) {
 
 function switchStudyMode(mode) {
   const unitSelect = document.getElementById("unitSelect");
-  if (mode && (mode.startsWith("week_") || mode.startsWith("shuffle_"))) {
+  if (mode && (mode.startsWith("week_") || mode.startsWith("shuffle_") || mode === "weak_1_8" || mode === "phrases_1_8")) {
     if (unitSelect) unitSelect.value = mode;
     onUnitChange(mode);
   } else {
     if (unitSelect) {
-      if (typeof unitSelect.value === "string" && (unitSelect.value.startsWith("week_") || unitSelect.value.startsWith("shuffle_") || unitSelect.value.startsWith("idiom_") || unitSelect.value === "common_idioms" || unitSelect.value === "all_idioms")) {
+      if (typeof unitSelect.value === "string" && (unitSelect.value.startsWith("week_") || unitSelect.value.startsWith("shuffle_") || unitSelect.value.startsWith("idiom_") || unitSelect.value === "common_idioms" || unitSelect.value === "all_idioms" || unitSelect.value === "weak_1_8" || unitSelect.value === "phrases_1_8")) {
         unitSelect.value = "0";
       }
       onUnitChange(unitSelect.value);
@@ -4918,6 +5272,27 @@ function onFreeTypeFilterChange(filterVal) {
 
 function onUnitChange(val) {
   const daySelect = document.getElementById("daySelect");
+
+  // Unit 1-8 Weak Words or Combined Phrases presets inside #unitSelect
+  if (val === "weak_1_8" || val === "phrases_1_8") {
+    appState.studyMode = val;
+    updateModeButtonsUI(val);
+    const rawCards = val === "weak_1_8" ? getWeakWordsForUnitRange(1, 8) : getPhrasesForUnitRange(1, 8);
+    appState.activeShuffledCards = val === "weak_1_8" ? rawCards : shuffleArray([...rawCards]);
+    appState.currentDayIndex = "all";
+    appState.currentCardIndex = 0;
+    appState.isFlipped = false;
+    if (daySelect) {
+      daySelect.innerHTML = `<option value="all">Toàn bộ (${rawCards.length} thẻ)</option>`;
+    }
+    const unitTitleEl = document.getElementById("currentUnitTitle");
+    if (unitTitleEl) unitTitleEl.innerText = val === "weak_1_8" ? "⚠️ Từ Yếu SRS Unit 1–8" : "✨ Collocation & Idiom Unit 1–8";
+    const badgeEl = document.getElementById("currentDayBadge");
+    if (badgeEl) badgeEl.innerText = `${rawCards.length} thẻ`;
+    renderFlashcard();
+    showToast(val === "weak_1_8" ? `⚠️ Đã lọc ${rawCards.length} từ cần củng cố trong Unit 1–8!` : `✨ Đã nạp ${rawCards.length} Collocation & Idiom Unit 1–8!`, "success");
+    return;
+  }
 
   // Idioms & Collocations packs inside #unitSelect
   if (val === "common_idioms" || val === "all_idioms" || (typeof val === "string" && val.startsWith("idiom_topic_"))) {
@@ -5393,7 +5768,7 @@ function getCurrentDayWords() {
   if (appState.studyMode === "gradual_review" && appState.gradualReviewWords) {
     return appState.gradualReviewWords;
   }
-  if (appState.studyMode === "idioms") {
+  if (appState.studyMode === "idioms" || appState.studyMode === "weak_1_8" || appState.studyMode === "phrases_1_8") {
     return appState.activeShuffledCards || appState.idiomsStudy?.cards || [];
   }
   if (appState.studyMode === "free_review" && Array.isArray(appState.activeShuffledCards) && appState.activeShuffledCards.length > 0) {
@@ -8571,6 +8946,10 @@ function generateDailyQuiz() {
   let words = [];
   if (scope === "unit_phrases") {
     words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getForUnit(uIdx) : [];
+  } else if (scope === "phrases_1_8") {
+    words = getPhrasesForUnitRange(1, 8);
+  } else if (scope === "weak_1_8") {
+    words = getWeakWordsForUnitRange(1, 8);
   } else if (scope === "common_idioms") {
     words = window.UnitCollocationsEngine ? window.UnitCollocationsEngine.getCommonIdioms() : [];
   } else if (scope === "selected_idiom_topic") {
@@ -8619,7 +8998,11 @@ function generateDailyQuiz() {
   } else {
     const m = typeof scope === "string" && scope.match(/^shuffle_(\d+)_(\d+)$/);
     if (m) {
-      words = getWordsForUnitRange(parseInt(m[1]), parseInt(m[2]));
+      const fU = parseInt(m[1], 10);
+      const tU = parseInt(m[2], 10);
+      words = filterMode === "phrases"
+        ? getPhrasesForUnitRange(fU, tU)
+        : getWordsForUnitRange(fU, tU, filterMode === "all");
     } else {
       words = getCurrentDayWords();
     }
@@ -8821,6 +9204,12 @@ function checkQuizAnswer(qIdx, selectedIdx, correctIdx, wordId) {
         </div>
       `;
       resultBox.classList.remove("hidden");
+    }
+
+    // Ghi nhận tiến độ Tổng Ôn 8 Unit Đầu nếu đang ôn đúng phạm vi ngày đó
+    const curScope = document.getElementById("quizScopeSelect")?.value || "";
+    if (typeof markU1To8ScopeCompleted === "function" && curScope) {
+      markU1To8ScopeCompleted(curScope);
     }
 
     // Ghi nhận hoàn thành Ôn Tập để tích chuỗi Streak thật

@@ -739,9 +739,14 @@
     if (opts.unitIndex !== undefined) state.unitIndex = parseInt(opts.unitIndex, 10) || 0;
     if (opts.mode) state.mode = opts.mode;
 
-    var deck = collectDeckByScope(state.scope, state.unitIndex);
-    state.queue = deck.words;
-    state.deckMeta = deck.meta;
+    if (Array.isArray(opts.customDeck) && opts.customDeck.length > 0) {
+      state.queue = opts.customDeck.slice(0, 20);
+      state.deckMeta = { scope: 'custom', label: opts.scopeLabel || 'Tổng Ôn Unit 1–8', totalPool: state.queue.length };
+    } else {
+      var deck = collectDeckByScope(state.scope, state.unitIndex);
+      state.queue = deck.words;
+      state.deckMeta = deck.meta;
+    }
     state.currentIndex = 0;
     state.correctCount = 0;
     state.wrongCount = 0;

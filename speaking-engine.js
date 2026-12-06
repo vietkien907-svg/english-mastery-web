@@ -62,7 +62,7 @@
     selectedCueCardIndex: {},
 
     // Idea & Vocabulary Accordion (Night IELTS)
-    ideaBand: '6.5',
+    ideaBand: '7.5',
     isIdeaOpen: false,
     ideaCache: {},
     isIdeaLoading: false,
@@ -112,28 +112,28 @@
 
   function getEmbeddedFallbackForecast() {
     return {
-      id: 'speakout_b1plus',
-      name: 'Giáo Trình Speakout B1+ (Unit 1–8)',
-      range: 'Toàn Bộ 8 Unit · Bài A, B, C, D · 2000 Idioms',
+      id: 'speakout_b1plus_personal',
+      name: 'Speakout B1+ Cá Nhân Hóa (Unit 1–8 · Band 7.5)',
+      range: 'Toàn Bộ Unit 1–8 (Cá Nhân Hóa)',
       p1: [
-        { t: 'Unit 1: Me & Mine (Bản Thân, Sở Hữu & Đồ Vật)', q: ['Can you tell me about yourself?', 'What are some possessions that are important to you?', 'Do you prefer keeping things or giving them away?', 'How do you organize your personal belongings?'] },
-        { t: 'Unit 2: Behaviour (Thói Quen, Hành Vi & Giao Tiếp Ứng Xử)', q: ['Describe a time when you had to say no to someone.', 'Describe a situation when something really annoyed you.', 'How do people in your country usually express politeness?', 'What kind of behavior annoys you the most in public places?'] },
-        { t: 'Unit 3: Working Life (Làm Việc Từ Xa, Gig Economy & Sự Nghiệp)', q: ['Describe a type of gig work that you think is interesting or useful.', 'Describe a way you organize your time when working or studying from home.', 'Describe a daily routine that helps you work or study effectively at home.', 'Describe a piece of technology that helps you work or study from home.'] },
-        { t: 'Unit 4: Truth & Lies (Sự Thật, Tin Đồn & Sự Tin Cậy)', q: ['Describe a hoax that you heard about.', 'Describe an idea for a documentary that you would like to make.', 'Do you think it is ever acceptable to tell a white lie?', 'How can people identify fake news on social media?'] },
-        { t: 'Unit 5: Consumer (Quảng Cáo, Thói Quen Mua Sắm & Khiếu Nại)', q: ['Do advertisements influence what you buy? Why/ Why not?', 'Where do you usually see advertisements?', 'Do you prefer advertisements on TV or on social media? Why?', 'Do you enjoy shopping? Why/ Why not?', 'Are you a careful shopper? Why/ Why not?', 'Do you prefer shopping online or shopping in physical stores? Why?'] },
-        { t: 'Unit 6: Places (Đô Thị, Giao Thông & Những Trải Nghiệm Lớn)', q: ['Cities should protect historic buildings. Do you agree or disagree? Why (not)?', 'Living in wealthy areas does not always give people a better quality of life. Do you agree or disagree?', 'Living in a high-rise building is better than living in a house. Do you agree or disagree?', 'A challenging journey is more memorable than an easy one. Do you agree or disagree?'] },
-        { t: 'Unit 7: Connect (Giao Tiếp, Hiểu Lầm & Mạng Xã Hội)', q: ['How do you usually stay in touch with your friends?', 'Have you ever had a misunderstanding with someone online?', 'Do you prefer voice calls, video calls, or text messaging?', 'How has social media changed the way people form relationships?'] },
-        { t: 'Unit 8: Wisdom (Lời Khuyên, Người Thông Thái & Bài Học Cuộc Đời)', q: ['Who is the wisest person you know in your family or circle?', 'What is the best piece of advice you have ever received?', 'Do you think older people are always wiser than younger people?', 'How do people learn life lessons from difficult situations?'] }
+        { t: 'Unit 1: Me & Mine', q: ["What’s the best present you have ever received?", 'What is an object that tells people something about you?', 'Do you think of yourself as a minimalist or a maximalist?', 'How much time do you spend looking at a screen every day?'] },
+        { t: 'Unit 2: Behaviour', q: ['Are there any bad habits you would like to change?', 'Is there a habit you would like to take up?', 'Do you find it difficult to say ‘no’ when someone asks you for something?', 'What kinds of things really annoy you?'] },
+        { t: 'Unit 3: Working Life', q: ['Do you prefer working or studying from home or in an office/university?', 'What are some examples of gig work in your city?', 'Do you see yourself as an introvert or an extrovert?', 'Do you prefer having one main career or doing different types of jobs?'] },
+        { t: 'Unit 4: Fact Or Fiction?', q: ['Do you prefer telling the whole truth or a ‘white lie’ in uncomfortable situations?', 'Do you enjoy watching films or documentaries based on true stories?', 'Where do you usually get your daily news from?', 'How can people avoid spreading fake news on social media?'] },
+        { t: 'Unit 5: Consumer', q: ['Do advertisements influence what you buy?', 'Do you prefer shopping online or in physical stores?', 'Are you good at resisting sales and special offers?', 'How do you usually deal with bad customer service?'] },
+        { t: 'Unit 6: Places', q: ['What makes a city a great place to live?', 'Do you prefer using public transport or your own motorbike/car in your city?', 'Do you enjoy travelling to new and unfamiliar places?', 'Have you ever had to adapt to living or studying in a different city?'] },
+        { t: 'Unit 7: Connect', q: ['Do you prefer texting, voice calls, or talking face to face?', 'Do you find it easy to start conversations with strangers?', 'How do you usually protect your privacy online?', 'Why do misunderstandings sometimes happen in text messages?'] },
+        { t: 'Unit 8: Wisdom', q: ['What is the most useful piece of advice someone has ever given you?', 'Who is a wise person or mentor you have learnt a lot from?', 'What is one important life lesson you learned outside of school?', 'Do you enjoy learning new skills outside of your main major?'] }
       ],
       p2: [
-        { t: 'Unit 1: Me & Mine (Bản Thân & Đồ Vật)', card: 'Describe an important possession that you own and cherish', cue: ['What the item is', 'When and how you got it', 'What you use it for', 'And explain why it is so valuable or meaningful to you.'], ex: 'Why it is so meaningful to you' },
-        { t: 'Unit 2: Behaviour (Thói Quen & Hành Vi)', card: 'Describe a time when you had to say no to someone', cue: ['Who you said no to', 'What the person asked you to do', 'Why you decided to refuse the request', 'How you said no to that person', 'And explain how you felt after saying no and what you learned from the experience.'], ex: 'How you felt after saying no and what you learned' },
-        { t: 'Unit 3: Working Life (Làm Việc & Gig Economy)', card: 'Describe a type of gig work that you think is interesting or useful', cue: ['What kind of gig work it is', 'What people usually do in this job', 'What skills or qualities are needed', 'And explain why you think this type of gig work is interesting or useful.'], ex: 'Why you think this type of gig work is interesting or useful' },
-        { t: 'Unit 4: Truth & Lies (Sự Thật & Tin Đồn)', card: 'Describe a hoax that you heard about', cue: ['What the hoax was about', 'Where and when you heard about it', 'Who believed it was true', 'And explain how you found out that it was a hoax.'], ex: 'How you found out that it was a hoax' },
-        { t: 'Unit 5: Consumer (Quảng Cáo & Mua Sắm)', card: 'Describe a bad experience you had with an online purchase', cue: ['What you ordered', 'Which website or app you used', 'What went wrong', 'How the problem was solved', 'And explain what you learned from the experience.'], ex: 'What you learned from the experience' },
-        { t: 'Unit 6: Places (Đô Thị & Trải Nghiệm Lớn)', card: 'Describe a challenging journey or experience you have had', cue: ['What the journey or experience was', 'When and where it happened', 'Who was involved', 'What difficulties or unexpected things happened', 'And explain how this experience changed you or what you learned from it.'], ex: 'How this experience changed you or what you learned from it' },
-        { t: 'Unit 7: Connect (Giao Tiếp & Mạng Xã Hội)', card: 'Describe a memorable conversation you had with a friend or stranger', cue: ['Who you spoke with', 'Where and when it took place', 'What you discussed', 'And explain why this conversation was so memorable or insightful.'], ex: 'Why this conversation was memorable or insightful' },
-        { t: 'Unit 8: Wisdom (Bài Học Cuộc Đời)', card: 'Describe a wise person who gave you influential advice', cue: ['Who this person was', 'What relationship you have with them', 'What advice they gave you', 'And explain how this advice influenced your life decisions.'], ex: 'How this advice influenced your life decisions' }
+        { code: '1.1', t: 'Unit 1: Me & Mine', card: 'Describe an object that says something about you.', cue: ['What the object is', 'When and how you got it', 'How you use it', 'Why it is important to you'], ex: '', q: ['‘If you can’t enjoy little things, then you will never be happy.’ What do you think this means?'] },
+        { code: '2.5', t: 'Unit 2: Behaviour', card: 'Describe a time when you had to say no to someone (or found it difficult to say “no”).', cue: ['Who you said no to', 'What they asked you to do', 'Why you decided to say no', 'How you said no politely'], ex: 'How you felt afterwards', q: ['Do you think people nowadays have more or fewer good habits than in the past?'] },
+        { code: '3.1', t: 'Unit 3: Working Life', card: 'Talk for two minutes about your approach to working or studying from home.', cue: ['How you organise your workspace', 'How you manage distractions', 'How you balance study and rest'], ex: '', q: ['Do you think working from home will stay popular in the future?'] },
+        { code: '4.1a', t: 'Unit 4: Fact Or Fiction?', card: 'Describe a film based on a real-life event you really enjoyed.', cue: [], ex: '', q: ['Why do people enjoy films based on true stories?'] },
+        { code: '5.1', t: 'Unit 5: Consumer', card: 'Talk about something you bought recently (or researched carefully before buying).', cue: ['What you bought', 'Where you researched or bought it', 'Why you chose that option'], ex: '', q: ['Why do some people regret buying expensive things?'] },
+        { code: '6.1', t: 'Unit 6: Places', card: 'Describe a favourite neighbourhood in your city/town.', cue: [], ex: '', q: ['Cities should protect historic buildings. Do you agree or disagree?'] },
+        { code: '7.3', t: 'Unit 7: Connect', card: 'Describe a person you know who is a good communicator.', cue: ['Who this person is', 'How you know them', 'What makes them good at communicating'], ex: 'Explain why you admire this skill in them', q: ['What are the dangers of posting photos of yourself and other people online?'] },
+        { code: '8.5', t: 'Unit 8: Wisdom', card: 'Describe a piece of advice you remember well.', cue: ['Who gave you the advice', 'When they gave it', 'What the advice was'], ex: 'Why you still remember it', q: ['Do you think older people are always wiser than younger people?'] }
       ]
     };
   }
@@ -155,18 +155,22 @@
           const curCue = (u.cueCards && u.cueCards[activeCueIndex]) || (u.cueCards && u.cueCards[0]) || { t: u.title, cue: [] };
           return {
             t: u.title,
+            code: curCue.code || '',
+            label: curCue.label || '',
             card: curCue.t || u.title,
             cue: curCue.cue || [],
             ex: curCue.ex || '',
+            sampleAnswer: curCue.sampleAnswer || '',
+            followUp: curCue.followUp || null,
             q: Array.isArray(u.p3) ? u.p3 : [],
             cueCards: u.cueCards || [],
             unitData: u
           };
         });
         return {
-          id: 'speakout_b1plus',
-          name: 'Giáo Trình Speakout B1+ (Unit 1–8)',
-          range: 'Toàn Bộ 8 Unit · Bài A, B, C, D · 2000 Idioms',
+          id: speakoutData.id || 'speakout_b1plus_personal',
+          name: speakoutData.name || 'Speakout B1+ Cá Nhân Hóa (Unit 1–8)',
+          range: speakoutData.range || '8 Units · Band 7.5',
           p1: p1,
           p2: p2
         };
@@ -186,12 +190,24 @@
         const uId = u.id || ('u' + (i + 1));
         const activeCueIndex = (state.selectedCueCardIndex && state.selectedCueCardIndex[uId]) || 0;
         const curCue = (u.cueCards && u.cueCards[activeCueIndex]) || (u.cueCards && u.cueCards[0]) || { t: u.title, cue: [] };
-        return { t: u.title, card: curCue.t || u.title, cue: curCue.cue || [], ex: curCue.ex || '', q: Array.isArray(u.p3) ? u.p3 : [], cueCards: u.cueCards || [], unitData: u };
+        return {
+          t: u.title,
+          code: curCue.code || '',
+          label: curCue.label || '',
+          card: curCue.t || u.title,
+          cue: curCue.cue || [],
+          ex: curCue.ex || '',
+          sampleAnswer: curCue.sampleAnswer || '',
+          followUp: curCue.followUp || null,
+          q: Array.isArray(u.p3) ? u.p3 : [],
+          cueCards: u.cueCards || [],
+          unitData: u
+        };
       });
       return {
-        id: 'speakout_b1plus',
-        name: 'Giáo Trình Speakout B1+ (Unit 1–8)',
-        range: 'Toàn Bộ 8 Unit · Bài A, B, C, D · 2000 Idioms',
+        id: speakoutData.id || 'speakout_b1plus_personal',
+        name: speakoutData.name || 'Speakout B1+ Cá Nhân Hóa (Unit 1–8)',
+        range: speakoutData.range || '8 Units · Band 7.5',
         p1: p1,
         p2: p2
       };
@@ -1371,20 +1387,23 @@ Please provide the rigorous evaluation and JSON response.`;
         cueZone.innerHTML = `
           ${cuePickerHtml}
           <div class="cue-card-container">
-            <div class="flex items-center justify-between mb-3 border-b border-[#ece8f1] pb-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap mb-3 border-b border-[#ece8f1] pb-2">
               <span class="part-chip" style="font-size: 11px; font-weight: 800; color: var(--accent-ink); background: var(--accent-wash); padding: 2px 10px; border-radius: 999px;">
                 PART 2 · CUE CARD ${cue.code ? '(' + cue.code + ')' : ''}
               </span>
-              <button type="button" onclick="SpeakingEngine.speakCurrentQuestion()" class="ni-nav-btn" style="padding: 3px 8px; font-size: 12px;">
-                🔊 Nghe đề thi
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="SpeakingEngine.showSampleAnswer()" class="ni-nav-btn" style="padding: 3px 10px; font-size: 12px; background: #ecfdf5; color: #047857; border-color: #a7f3d0;">
+                  📖 Xem Mẫu 7.5
+                </button>
+                <button type="button" onclick="SpeakingEngine.speakCurrentQuestion()" class="ni-nav-btn" style="padding: 3px 8px; font-size: 12px;">
+                  🔊 Nghe đề thi
+                </button>
+              </div>
             </div>
-            <h3 class="text-lg md:text-xl font-extrabold text-[#221c2b] mb-2 leading-snug">${cue.t}</h3>
-            <span class="cue-say">You should say:</span>
-            <ul class="cue-list mb-3">
-              ${cuesHtml}
-            </ul>
+            <h3 class="text-lg md:text-xl font-extrabold text-[#221c2b] mb-2 leading-snug">${cue.card || cue.t}</h3>
+            ${cuesHtml ? `<span class="cue-say">You should say:</span><ul class="cue-list mb-3">${cuesHtml}</ul>` : ''}
             ${cue.ex ? `<p class="text-sm font-semibold text-[#5f5870] italic pt-2 border-t border-[#ece8f1]">And explain: ${cue.ex}</p>` : ''}
+            ${cue.followUp && cue.followUp.q ? `<div class="mt-3 pt-2.5 border-t border-dashed border-[#dfd8ea] text-xs"><span class="font-extrabold text-indigo-700 uppercase">Follow-up:</span> <span class="font-semibold text-[#221c2b]">${cue.followUp.q}</span></div>` : ''}
           </div>
         `;
       }
@@ -1408,13 +1427,18 @@ Please provide the rigorous evaluation and JSON response.`;
         qBox.classList.remove('hidden');
         qBox.innerHTML = `
           <div class="pv-card">
-            <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
               <span class="text-xs font-bold text-[#5f5870] uppercase tracking-wider">
                 ${state.currentPart === '1' ? 'Part 1 · Phỏng vấn ngắn' : 'Part 3 · Thảo luận chuyên sâu'} · Câu ${state.currentQuestionIndex + 1}
               </span>
-              <button type="button" onclick="SpeakingEngine.speakCurrentQuestion()" class="ni-nav-btn" style="padding: 3px 8px; font-size: 12px;" title="Nghe phát âm câu hỏi">
-                🔊 Nghe câu hỏi
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="SpeakingEngine.showSampleAnswer()" class="ni-nav-btn" style="padding: 3px 10px; font-size: 12px; background: #ecfdf5; color: #047857; border-color: #a7f3d0;">
+                  📖 Xem Mẫu 7.5
+                </button>
+                <button type="button" onclick="SpeakingEngine.speakCurrentQuestion()" class="ni-nav-btn" style="padding: 3px 8px; font-size: 12px;" title="Nghe phát âm câu hỏi">
+                  🔊 Nghe câu hỏi
+                </button>
+              </div>
             </div>
             <p class="q-text" style="font-size: 20px; line-height: 1.35; font-weight: 700; color: var(--ink); margin: 6px 0 2px;">${cur.questionText}</p>
           </div>
@@ -1422,7 +1446,11 @@ Please provide the rigorous evaluation and JSON response.`;
       }
     }
 
-    renderIdeaBox();
+    if (state.isIdeaOpen) {
+      loadIdeaForCurrentQuestion();
+    } else {
+      renderIdeaBox();
+    }
   }
 
   function updateRecordingUI(isRecording) {
@@ -1708,7 +1736,11 @@ Please provide the rigorous evaluation and JSON response.`;
   function setPart(part) {
     state.isMockMode = (part === 'mock');
     state.currentPart = part;
-    state.currentTopicIndex = 0;
+    const f = getForecast();
+    const targetList = (part === '1') ? (f.p1 || []) : (f.p2 || []);
+    if (state.currentTopicIndex < 0 || state.currentTopicIndex >= targetList.length) {
+      state.currentTopicIndex = 0;
+    }
     state.currentQuestionIndex = 0;
 
     ['1', '2', '3', 'mock'].forEach(p => {
@@ -1754,14 +1786,30 @@ Please provide the rigorous evaluation and JSON response.`;
   // Mock Test Flow
   function startMockTestMode() {
     const f = getForecast();
-    // Build 6 questions: 3 Part 1, 1 Part 2 Cue Card, 2 Part 3
+    // Build 6 questions strictly from personalized corpus: 3 Part 1, 1 Part 2 Cue Card, 2 Part 3
     const p1Topic = f.p1[Math.floor(Math.random() * f.p1.length)] || f.p1[0];
-    const p1Qs = (p1Topic.q || []).slice(0, 3).map(q => ({ part: '1', text: q }));
-    
-    const p2Cue = f.p2[Math.floor(Math.random() * f.p2.length)] || f.p2[0];
-    const p2Card = { part: '2', text: p2Cue.card || p2Cue.t, cueCard: p2Cue };
-    
-    const p3Qs = (p2Cue.q || []).slice(0, 2).map(q => ({ part: '3', text: q }));
+    const p1Pool = [...(p1Topic.q || [])].sort(() => Math.random() - 0.5);
+    const p1Qs = p1Pool.slice(0, 3).map(q => ({ part: '1', text: q }));
+
+    const p2Topic = f.p2[Math.floor(Math.random() * f.p2.length)] || f.p2[0];
+    let p2CueObj = p2Topic;
+    if (p2Topic && Array.isArray(p2Topic.cueCards) && p2Topic.cueCards.length > 0) {
+      const rndSub = p2Topic.cueCards[Math.floor(Math.random() * p2Topic.cueCards.length)];
+      p2CueObj = {
+        ...p2Topic,
+        code: rndSub.code || '',
+        label: rndSub.label || '',
+        card: rndSub.t || p2Topic.t,
+        cue: rndSub.cue || [],
+        ex: rndSub.ex || '',
+        sampleAnswer: rndSub.sampleAnswer || '',
+        followUp: rndSub.followUp || null
+      };
+    }
+    const p2Card = { part: '2', text: p2CueObj.card || p2CueObj.t, cueCard: p2CueObj };
+
+    const p3Pool = [...(p2Topic.q || [])].sort(() => Math.random() - 0.5);
+    const p3Qs = p3Pool.slice(0, 2).map(q => ({ part: '3', text: q }));
 
     state.mockQuestions = [...p1Qs, p2Card, ...p3Qs];
     state.mockStep = 0;
@@ -1945,7 +1993,20 @@ Please provide the rigorous evaluation and JSON response.`;
   // =========================================================================
 
   function getIdeaCacheKey() {
-    return `${state.currentPart}_${state.currentTopicIndex}_${state.currentQuestionIndex}_${state.ideaBand}`;
+    const cur = getCurrentItem();
+    const qSig = (cur && (cur.questionText || (cur.cueCard && (cur.cueCard.code || cur.cueCard.card)))) || '';
+    const uId = (cur && cur.topic && cur.topic.unitData && cur.topic.unitData.id) || 'default';
+    const cueIdx = (state.selectedCueCardIndex && state.selectedCueCardIndex[uId]) || 0;
+    return `${state.currentSource}_${state.currentPart}_${state.currentTopicIndex}_${cueIdx}_${state.currentQuestionIndex}_${state.isMockMode ? 'm' + state.mockStep : ''}_${state.ideaBand}_${qSig.slice(0, 48)}`;
+  }
+
+  function showSampleAnswer() {
+    state.isIdeaOpen = true;
+    loadIdeaForCurrentQuestion();
+    const box = document.getElementById('spIdeaBoxZone');
+    if (box && typeof box.scrollIntoView === 'function') {
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   function toggleIdeaAccordion() {
@@ -1973,26 +2034,87 @@ Please provide the rigorous evaluation and JSON response.`;
     loadIdeaForCurrentQuestion();
   }
 
+  function lookupPersonalizedAnswer(qText) {
+    if (!qText) return null;
+    const norm = qText.trim();
+    const sources = [window.SPEAKOUT_SPEAKING_DATA, window.SP_FORECAST];
+    for (const src of sources) {
+      if (src && src.answersByQuestion) {
+        if (src.answersByQuestion[norm]) return src.answersByQuestion[norm];
+        const lower = norm.toLowerCase();
+        for (const k of Object.keys(src.answersByQuestion)) {
+          if (k.toLowerCase() === lower) return src.answersByQuestion[k];
+        }
+      }
+    }
+    return null;
+  }
+
   function getKnowledgeBankData(cur) {
-    if (cur.topic && cur.topic.unitData) {
-      const u = cur.topic.unitData;
-      const combinedVocab = [...(u.vocabulary || []), ...(u.idioms || [])];
+    const qText = ((cur && (cur.questionText || (cur.cueCard && (cur.cueCard.card || cur.cueCard.t)))) || '').trim();
+    const t = ((cur && cur.topicTitle) || '').trim();
+    const unitData = cur && cur.topic && cur.topic.unitData ? cur.topic.unitData : null;
+    const unitCols = unitData ? [...(unitData.vocabulary || []), ...(unitData.idioms || [])] : [];
+
+    // Priority 1: Exact question or Cue Card lookup in SP_KNOWLEDGE_BANK
+    if (window.SP_KNOWLEDGE_BANK) {
+      if (qText && window.SP_KNOWLEDGE_BANK[qText]) {
+        const hit = window.SP_KNOWLEDGE_BANK[qText];
+        return { ...hit, collocations: (hit.collocations && hit.collocations.length) ? hit.collocations : unitCols };
+      }
+      if (qText) {
+        const qLower = qText.toLowerCase();
+        for (const k of Object.keys(window.SP_KNOWLEDGE_BANK)) {
+          if (k.toLowerCase() === qLower) {
+            const hit = window.SP_KNOWLEDGE_BANK[k];
+            return { ...hit, collocations: (hit.collocations && hit.collocations.length) ? hit.collocations : unitCols };
+          }
+        }
+      }
+    }
+
+    // Priority 2: Direct answersByQuestion lookup or Part 2 CueCard embedded sampleAnswer
+    if (cur && cur.cueCard && cur.cueCard.sampleAnswer) {
       return {
-        ideas: u.ideas || [],
-        collocations: combinedVocab,
-        sample65: u.sample65 || '',
-        sample80: u.sample80 || ''
+        ideas: cur.cueCard.cue && cur.cueCard.cue.length ? cur.cueCard.cue : ['Triển khai theo đúng mạch câu chuyện cá nhân Band 7.5.'],
+        collocations: unitCols,
+        sampleAnswer: cur.cueCard.sampleAnswer,
+        sample65: cur.cueCard.sampleAnswer,
+        sample80: cur.cueCard.sampleAnswer,
+        followUp: cur.cueCard.followUp || null
       };
     }
 
-    if (!window.SP_KNOWLEDGE_BANK) return null;
-    const t = (cur.topicTitle || '').trim();
-    if (window.SP_KNOWLEDGE_BANK[t]) return window.SP_KNOWLEDGE_BANK[t];
-    const lower = t.toLowerCase();
-    for (const k of Object.keys(window.SP_KNOWLEDGE_BANK)) {
-      if (k.toLowerCase() === lower || lower.includes(k.toLowerCase()) || k.toLowerCase().includes(lower)) {
-        return window.SP_KNOWLEDGE_BANK[k];
+    const ansHit = lookupPersonalizedAnswer(qText);
+    if (ansHit && ansHit.answer) {
+      return {
+        ideas: [ansHit.sub ? `Chủ đề ${ansHit.sub}: trả lời tự nhiên, đúng hồ sơ cá nhân.` : 'Trả lời trực tiếp và mở rộng bằng chi tiết cụ thể.'],
+        collocations: unitCols,
+        sampleAnswer: ansHit.answer,
+        sample65: ansHit.answer,
+        sample80: ansHit.answer
+      };
+    }
+
+    // Priority 3: Topic header match in SP_KNOWLEDGE_BANK or unitData
+    if (window.SP_KNOWLEDGE_BANK && t) {
+      if (window.SP_KNOWLEDGE_BANK[t]) return window.SP_KNOWLEDGE_BANK[t];
+      const lower = t.toLowerCase();
+      for (const k of Object.keys(window.SP_KNOWLEDGE_BANK)) {
+        if (k.toLowerCase() === lower || lower.includes(k.toLowerCase()) || k.toLowerCase().includes(lower)) {
+          return window.SP_KNOWLEDGE_BANK[k];
+        }
       }
+    }
+
+    if (unitData) {
+      return {
+        ideas: unitData.ideas || [],
+        collocations: unitCols,
+        sampleAnswer: unitData.sample80 || unitData.sample65 || '',
+        sample65: unitData.sample65 || '',
+        sample80: unitData.sample80 || ''
+      };
     }
     return null;
   }
@@ -2008,11 +2130,12 @@ Please provide the rigorous evaluation and JSON response.`;
     const kbItem = getKnowledgeBankData(cur);
 
     if (kbItem) {
-      const isHighBand = (state.ideaBand === '7.0+' || state.ideaBand === '8.0');
+      const sample = kbItem.sampleAnswer || kbItem.sample80 || kbItem.sample65 || '';
       state.ideaCache[key] = {
         ideas: kbItem.ideas || [],
         vocabulary: kbItem.collocations || [],
-        sampleAnswer: isHighBand ? (kbItem.sample80 || kbItem.sample65) : (kbItem.sample65 || kbItem.sample80),
+        sampleAnswer: sample,
+        followUp: kbItem.followUp || (cur && cur.cueCard && cur.cueCard.followUp) || null,
         source: 'knowledge_bank'
       };
       state.isIdeaLoading = false;
@@ -2326,7 +2449,7 @@ Respond ONLY with a valid JSON object matching this schema:
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-xs font-bold text-[#475569] mr-1">Mục tiêu Band:</span>
-            ${['5.0', '6.0', '6.5', '7.0+'].map(b => `
+            ${['6.0', '6.5', '7.5', '8.0'].map(b => `
               <button type="button" onclick="SpeakingEngine.setIdeaBand('${b}')"
                 class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${state.ideaBand === b ? 'bg-amber-500 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'}">
                 ${b}
@@ -2416,6 +2539,12 @@ Respond ONLY with a valid JSON object matching this schema:
             <p class="text-xs text-slate-700 leading-relaxed italic bg-slate-50/70 p-3 rounded-lg border border-slate-100">
               "${ideaData.sampleAnswer || ''}"
             </p>
+            ${ideaData.followUp && ideaData.followUp.q ? `
+              <div class="mt-2.5 p-2.5 bg-indigo-50/60 rounded-lg border border-indigo-200/70">
+                <p class="text-xs font-bold text-indigo-900 mb-1">❓ Follow-up: ${ideaData.followUp.q}</p>
+                <p class="text-xs text-slate-700 italic">"${ideaData.followUp.a || ''}"</p>
+              </div>
+            ` : ''}
           </div>
         ` : `
           <div class="py-4 text-center text-xs text-slate-400">
@@ -2585,6 +2714,7 @@ Respond ONLY with a valid JSON object matching this schema:
 
     // Idea & Vocabulary exports
     toggleIdeaAccordion: toggleIdeaAccordion,
+    showSampleAnswer: showSampleAnswer,
     setSource: setSource,
     selectCueCard: selectCueCard,
     generateAiIdeaWithGroq: generateAiIdeaWithGroq,

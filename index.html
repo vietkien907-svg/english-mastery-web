@@ -37,7 +37,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./style.css?v=114.0">
+  <link rel="stylesheet" href="./style.css?v=115.0">
   <script>
     // Immediate Theme Initialization (Zero flicker — Default: Warm Paper Eye-Care)
     (function() {
@@ -2202,29 +2202,46 @@
           <!-- Accordion: 💡 Gợi Ý Ý Tưởng & Từ Vựng (Night IELTS) -->
           <div id="spIdeaBoxZone" class="pv-card" style="padding: 12px 14px;"></div>
 
+          <!-- Mode Switcher: 🎤 Ghi âm OR ✍️ Ghi bằng chữ -->
+          <div id="spAnswerModeBar" class="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200/80">
+            <button type="button" id="spModeBtn_voice" onclick="SpeakingEngine.setAnswerMode('voice')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs border border-indigo-200 flex items-center justify-center gap-1.5">
+              <span>🎤 Trả lời bằng Ghi âm</span>
+            </button>
+            <button type="button" id="spModeBtn_text" onclick="SpeakingEngine.setAnswerMode('text')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900 border border-transparent flex items-center justify-center gap-1.5">
+              <span>✍️ Trả lời bằng Chữ</span>
+            </button>
+          </div>
+
           <!-- Live & Editable Transcript / Text Answer Box (Night IELTS Studio) -->
           <div id="spLiveTranscriptBox" class="pv-card p-3.5 space-y-2 border border-slate-200/90 shadow-sm bg-white">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <i data-lucide="file-text" class="w-4 h-4 text-indigo-600"></i>
-                <span>Lời bạn đã nói / Nhập câu trả lời:</span>
+                <span id="spAnswerInputLabel">Lời bạn đã nói (hoặc gõ trực tiếp):</span>
               </span>
               <div class="flex items-center gap-2">
+                <button type="button" onclick="SpeakingEngine.speakTypedAnswer()" class="text-[11px] text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md font-semibold cursor-pointer" title="Nghe lại câu trả lời bằng chữ">🔊 Nghe câu mình viết</button>
                 <button type="button" onclick="SpeakingEngine.clearTranscript()" class="text-[11px] text-slate-400 hover:text-rose-600 font-semibold cursor-pointer">Xóa</button>
                 <span id="spWordCountBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">0 từ</span>
               </div>
             </div>
-            <textarea id="spLiveTranscriptText" oninput="SpeakingEngine.handleTranscriptInput(this.value)" rows="3" placeholder="Nhấn micro bên dưới để nói (lời nói sẽ tự động chuyển thành văn bản ở đây), hoặc bạn có thể gõ / dán câu trả lời trực tiếp vào đây để chấm điểm..." class="ni-input text-xs resize-none w-full leading-relaxed"></textarea>
-            <div class="flex items-center justify-between pt-1 text-slate-500">
-              <span class="text-[11px] italic text-slate-400">💡 Có thể chỉnh sửa câu từ trực tiếp trước khi chấm</span>
-              <button type="button" onclick="SpeakingEngine.runAiEvaluation()" class="py-1.5 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
+            <textarea id="spLiveTranscriptText" oninput="SpeakingEngine.handleTranscriptInput(this.value)" rows="3" placeholder="Nhấn micro bên dưới để nói (lời nói sẽ tự động hiện thành chữ ở đây), hoặc gõ / sửa trực tiếp trước khi chấm..." class="ni-input text-xs resize-y w-full leading-relaxed"></textarea>
+            <div class="flex items-center justify-between gap-2 flex-wrap pt-1 text-slate-500">
+              <span class="text-[11px] italic text-slate-400">💡 Có thể trả lời bằng micro hoặc gõ chữ trực tiếp đều chấm được</span>
+              <button type="button" id="spBtnScoreText" onclick="SpeakingEngine.runAiEvaluation()" class="py-1.5 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow">
                 <span>✨ Chấm Điểm AI</span>
               </button>
             </div>
           </div>
 
+          <!-- Loading Spinner during AI scoring (visible in both Voice & Text mode) -->
+          <div id="spScoringLoading" class="hidden pv-card py-4 text-center">
+            <div class="inline-block animate-spin mb-2 text-2xl text-indigo-600">⏳</div>
+            <p class="text-xs font-semibold text-slate-600">Đang phân tích câu trả lời và chấm 4 tiêu chí IELTS...</p>
+          </div>
+
           <!-- Recording Studio Card -->
-          <div class="pv-card text-center py-6">
+          <div id="spRecordingStudioCard" class="pv-card text-center py-6">
             <div class="rec-zone">
               <button type="button" id="spBtnRecord" onclick="SpeakingEngine.toggleRecording()" class="rec-btn w-20 h-20 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-600/40 transition transform hover:scale-105 mx-auto cursor-pointer" aria-label="Ghi âm">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white fill-none stroke-current stroke-2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
@@ -2252,11 +2269,6 @@
               </div>
             </div>
 
-            <!-- Loading Spinner during AI scoring -->
-            <div id="spScoringLoading" class="hidden py-4 text-center">
-              <div class="inline-block animate-spin mb-2 text-2xl text-indigo-600">⏳</div>
-              <p class="text-xs font-semibold text-slate-600">Đang phân tích phát âm và 4 tiêu chí IELTS chuẩn Band...</p>
-            </div>
           </div>
         </div>
 
@@ -3772,34 +3784,34 @@
   </div>
 
 <!-- LOAD APPLICATION SCRIPTS -->
-  <script src="./data.js?v=114.0"></script>
-  <script src="./unit_collocations_idioms_data.js?v=114.0"></script>
-  <script src="./listening_data.js?v=114.0"></script>
-  <script src="./vietnam_today_data.js?v=114.0"></script>
-  <script src="./educational_channels_data.js?v=114.0"></script>
-  <script src="./international_news_videos.js?v=114.0"></script>
-  <script src="./bilingual_news_data.js?v=114.0"></script>
-  <script src="./reading_lexicon.js?v=114.0"></script>
-  <script src="./conversation_data.js?v=114.0"></script>
-  <script src="./speaking-forecast.js?v=114.0"></script>
-  <script src="./speaking-knowledge-bank.js?v=114.0"></script>
-  <script src="./speakout-speaking-data.js?v=114.0"></script>
-  <script src="./speaking-engine.js?v=114.0"></script>
-  <script src="./translation_bank_units.js?v=114.0"></script>
-  <script src="./translation_bank_media.js?v=114.0"></script>
-  <script src="./translation_bank_ielts.js?v=114.0"></script>
-  <script src="./translation_bank_trends.js?v=114.0"></script>
-  <script src="./translation-practice-engine.js?v=114.0"></script>
-  <script src="./read-aloud-engine.js?v=114.0"></script>
-  <script src="./vi-en-games-engine.js?v=114.0"></script>
-  <script src="./picture-vocab-engine.js?v=114.0"></script>
-  <script src="./ocr-vocab-engine.js?v=114.0"></script>
-  <script src="./unit-review-engine.js?v=114.0"></script>
-  <script src="./focus-session-engine.js?v=114.0"></script>
-  <script src="./security-guard-engine.js?v=114.0"></script>
-  <script src="./auth-gate-engine.js?v=114.0"></script>
-  <script src="./streak-deadline-engine.js?v=114.0"></script>
-  <script src="./app.js?v=114.0"></script>
+  <script src="./data.js?v=115.0"></script>
+  <script src="./unit_collocations_idioms_data.js?v=115.0"></script>
+  <script src="./listening_data.js?v=115.0"></script>
+  <script src="./vietnam_today_data.js?v=115.0"></script>
+  <script src="./educational_channels_data.js?v=115.0"></script>
+  <script src="./international_news_videos.js?v=115.0"></script>
+  <script src="./bilingual_news_data.js?v=115.0"></script>
+  <script src="./reading_lexicon.js?v=115.0"></script>
+  <script src="./conversation_data.js?v=115.0"></script>
+  <script src="./speaking-forecast.js?v=115.0"></script>
+  <script src="./speaking-knowledge-bank.js?v=115.0"></script>
+  <script src="./speakout-speaking-data.js?v=115.0"></script>
+  <script src="./speaking-engine.js?v=115.0"></script>
+  <script src="./translation_bank_units.js?v=115.0"></script>
+  <script src="./translation_bank_media.js?v=115.0"></script>
+  <script src="./translation_bank_ielts.js?v=115.0"></script>
+  <script src="./translation_bank_trends.js?v=115.0"></script>
+  <script src="./translation-practice-engine.js?v=115.0"></script>
+  <script src="./read-aloud-engine.js?v=115.0"></script>
+  <script src="./vi-en-games-engine.js?v=115.0"></script>
+  <script src="./picture-vocab-engine.js?v=115.0"></script>
+  <script src="./ocr-vocab-engine.js?v=115.0"></script>
+  <script src="./unit-review-engine.js?v=115.0"></script>
+  <script src="./focus-session-engine.js?v=115.0"></script>
+  <script src="./security-guard-engine.js?v=115.0"></script>
+  <script src="./auth-gate-engine.js?v=115.0"></script>
+  <script src="./streak-deadline-engine.js?v=115.0"></script>
+  <script src="./app.js?v=115.0"></script>
   <script>
     lucide.createIcons();
     if (window.SpeakingEngine && typeof window.SpeakingEngine.init === 'function') {
@@ -3816,7 +3828,7 @@
         });
       }
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=114.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=115.0', { updateViaCache: 'none' })
           .then(reg => {
             try { reg.update(); } catch (e) {}
             document.addEventListener('visibilitychange', () => {

@@ -38,7 +38,9 @@
     mockQuestions: [],
     mockResults: [],
     
-    // Media & Recording
+    // Media & Recording ('voice' | 'text')
+    answerMode: 'voice',
+    preferTextTranscript: false,
     mediaRecorder: null,
     audioChunks: [],
     audioBlob: null,
@@ -416,9 +418,15 @@
 
       state.mediaRecorder.start(250);
       state.isRecording = true;
+      state.answerMode = 'voice';
+      state.preferTextTranscript = false;
       state.recordingStartTime = Date.now();
       state.speakingDurationSec = 0;
       state.liveTranscript = '';
+      const trInit = document.getElementById('spLiveTranscriptText');
+      if (trInit) trInit.value = '';
+      const wcInit = document.getElementById('spWordCountBadge');
+      if (wcInit) wcInit.textContent = '0 từ';
 
       startLiveRecognition();
       updateRecordingUI(true);
@@ -475,7 +483,10 @@
         }
         state.liveTranscript = (final + interim).trim();
         const trBox = document.getElementById('spLiveTranscriptText');
-        if (trBox) trBox.textContent = state.liveTranscript || 'Đang nghe bạn nói...';
+        if (trBox && state.liveTranscript) {
+          trBox.value = state.liveTranscript;
+          handleTranscriptInput(state.liveTranscript);
+        }
       };
 
       state.recognition.onerror = function (e) {
@@ -674,14 +685,15 @@
     const cur = getCurrentItem();
     const transcriptInput = document.getElementById('spLiveTranscriptText');
     let transcript = (transcriptInput ? transcriptInput.value : state.liveTranscript || '').trim();
+    const useAudio = !!state.audioBlob && !state.preferTextTranscript && state.answerMode !== 'text';
 
-    if (!transcript && !state.audioBlob) {
-      alert('Vui lòng ghi âm câu trả lời hoặc gõ / dán văn bản câu trả lời tiếng Anh vào ô trước khi chấm điểm AI!');
+    if (!transcript && !useAudio) {
+      alert('Vui lòng ghi âm câu trả lời hoặc gõ / dán câu trả lời tiếng Anh vào ô trước khi chấm điểm AI!');
       return;
     }
 
-    // If user typed text (without fresh audio blob), strictly validate BEFORE scoring!
-    if (!state.audioBlob) {
+    // If user typed text (or chose text mode without audio), strictly validate BEFORE scoring!
+    if (!useAudio) {
       const check = validateSpokenResponse(transcript, cur.part);
       if (!check.valid) {
         alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + check.message);
@@ -695,10 +707,12 @@
     try {
       const groqKey = getGroqKey();
       let evaluation = null;
+      const effectiveDur = useAudio ? state.speakingDurationSec : 0;
+      const activeAudio = useAudio ? state.audioBlob : null;
 
       if (groqKey) {
         try {
-          evaluation = await evaluateViaGroq(groqKey, cur, state.audioBlob, transcript);
+          evaluation = await evaluateViaGroq(groqKey, cur, activeAudio, transcript);
         } catch (apiErr) {
           if (apiErr && apiErr.isInvalidTranscript) {
             alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + apiErr.message);
@@ -710,7 +724,7 @@
             alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkFallback.message);
             return;
           }
-          evaluation = evaluateLocally(cur, transcript, state.speakingDurationSec);
+          evaluation = evaluateLocally(cur, transcript, effectiveDur);
           evaluation.source = 'Local Calibrated Examiner (' + (apiErr.shortReason || 'Groq tạm quá tải') + ')';
         }
       } else {
@@ -719,7 +733,7 @@
           alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkLocal.message);
           return;
         }
-        evaluation = evaluateLocally(cur, transcript, state.speakingDurationSec);
+        evaluation = evaluateLocally(cur, transcript, effectiveDur);
         evaluation.source = 'Local Calibrated Examiner (Chưa cấu hình Groq Key)';
       }
 
@@ -1148,10 +1162,16 @@ Please provide the rigorous evaluation and JSON response.`;
 
     if (errors.length >= 1) gra = Math.max(3.5, gra - 0.5 * Math.min(2, errors.length));
 
-    // 4. Pronunciation & Delivery (PR)
+    // 4. Pronunciation & Delivery (PR) - handle both audio voice & typed text cleanly
+    const isTextOnly = !durationSec || durationSec <= 0 || state.preferTextTranscript || state.answerMode === 'text';
     let pr = wordCount < 12 ? 4.0 : 5.5;
-    if (wordCount >= 20 && wpm >= 100 && wpm <= 150) pr = 6.5;
-    else if (wordCount >= 12 && (wpm < 80 || wpm > 180)) pr = 5.0;
+    if (isTextOnly) {
+      pr = wordCount < 12 ? 4.5 : Math.min(7.5, Math.round(((fc + lr + gra) / 3) * 2) / 2);
+    } else if (wordCount >= 20 && wpm >= 100 && wpm <= 150) {
+      pr = 6.5;
+    } else if (wordCount >= 12 && (wpm < 80 || wpm > 180)) {
+      pr = 5.0;
+    }
 
     // Strict IDP/BC Overall Band Ceilings
     let rawOverall = (fc + lr + gra + pr) / 4;
@@ -1200,9 +1220,12 @@ Please provide the rigorous evaluation and JSON response.`;
         },
         pronunciation: {
           band: pr,
-          feedback: `Tốc độ nói trung bình đạt ${wpm} từ/phút (chuẩn IELTS tự nhiên: 100–145 WPM). Hãy nói chậm vừa phải, rõ từng ý thay vì cố nói nhanh.`
+          feedback: isTextOnly
+            ? `Chế độ trả lời bằng chữ (${wordCount} từ): điểm ước tính theo độ mượt câu chữ. Bạn có thể bấm "🔊 Nghe câu mình viết" để nghe lại cách đọc hoặc dùng 🎤 Ghi âm để AI chấm phát âm.`
+            : `Tốc độ nói trung bình đạt ${wpm} từ/phút (chuẩn IELTS tự nhiên: 100–145 WPM). Hãy nói chậm vừa phải, rõ từng ý thay vì cố nói nhanh.`
         }
       },
+      inputMode: isTextOnly ? 'text' : 'voice',
       upgradedAnswer: upgradedAnswer,
       topicVocabulary: [
         { phrase: "To be honest / Honestly", ipa: "/tuː bi ˈɒnɪst/", meaning: "Thành thật mà nói (mở câu siêu tự nhiên)" },
@@ -1488,12 +1511,14 @@ Please provide the rigorous evaluation and JSON response.`;
   }
 
   function updateScoringLoadingUI(isScoring) {
-    const scoreBtn = document.getElementById('spBtnScoreNow');
+    ['spBtnScoreNow', 'spBtnScoreText'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.disabled = isScoring;
+        btn.classList.toggle('opacity-50', isScoring);
+      }
+    });
     const loadingZone = document.getElementById('spScoringLoading');
-    if (scoreBtn) {
-      scoreBtn.disabled = isScoring;
-      scoreBtn.classList.toggle('opacity-50', isScoring);
-    }
     if (loadingZone) {
       loadingZone.classList.toggle('hidden', !isScoring);
     }
@@ -1540,7 +1565,7 @@ Please provide the rigorous evaluation and JSON response.`;
       vocabUpgradesHtml = `
         <div class="pv-card p-3.5 space-y-2">
           <h5 class="font-bold text-xs uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-            <span>🚀 Nâng Cấp Từ Vựng & Collocation Band 8.0+</span>
+            <span>💬 Gợi Ý Diễn Đạt Tự Nhiên Hơn (Không Bắt Buộc)</span>
           </h5>
           <div class="grid grid-cols-1 gap-2 pt-1">
             ${upgradesList.map(u => {
@@ -1663,10 +1688,10 @@ Please provide the rigorous evaluation and JSON response.`;
           </div>
         </div>
 
-        <!-- Transcript -->
+        <!-- Transcript / Written Answer -->
         ${res.transcript ? `
         <div class="pv-card p-3.5 text-xs space-y-1">
-          <span class="font-bold text-slate-500 uppercase tracking-wider block">📝 Lời Bạn Đã Nói (Transcript)</span>
+          <span class="font-bold text-slate-500 uppercase tracking-wider block">${res.inputMode === 'text' ? '✍️ Câu Trả Lời Bằng Chữ Của Bạn' : '🎤 Lời Bạn Đã Nói (Transcript)'}</span>
           <p class="text-slate-800 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 leading-relaxed font-mono text-[12px]">"${res.transcript}"</p>
         </div>` : ''}
 
@@ -1690,7 +1715,7 @@ Please provide the rigorous evaluation and JSON response.`;
         <div class="pv-card p-4 space-y-2 bg-gradient-to-br from-indigo-50/80 via-white to-purple-50/60 border border-indigo-200/90 shadow-sm">
           <div class="flex items-center justify-between gap-2 border-b border-indigo-100 pb-2.5">
             <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-              <span>✨ Bản Nâng Cấp Band 8.5+ Chuẩn Bản Xứ</span>
+              <span>✨ Bản Gợi Ý Nói Tự Nhiên (Band 7.5+)</span>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold border border-indigo-200">100% Giữ Ý Gốc</span>
             </span>
             <div class="flex items-center gap-1.5">
@@ -2765,10 +2790,68 @@ Respond ONLY with a valid JSON object matching this schema:
     }
   }
 
+  function setAnswerMode(mode) {
+    state.answerMode = (mode === 'text') ? 'text' : 'voice';
+    if (state.answerMode === 'text') {
+      state.preferTextTranscript = true;
+    } else if (state.audioBlob) {
+      state.preferTextTranscript = false;
+    }
+
+    const btnVoice = document.getElementById('spModeBtn_voice');
+    const btnText = document.getElementById('spModeBtn_text');
+    const recCard = document.getElementById('spRecordingStudioCard');
+    const ta = document.getElementById('spLiveTranscriptText');
+    const label = document.getElementById('spAnswerInputLabel');
+
+    if (btnVoice && btnText) {
+      const isText = state.answerMode === 'text';
+      btnVoice.className = !isText
+        ? 'flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs border border-indigo-200 flex items-center justify-center gap-1.5'
+        : 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900 border border-transparent flex items-center justify-center gap-1.5';
+      btnText.className = isText
+        ? 'flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs border border-indigo-200 flex items-center justify-center gap-1.5'
+        : 'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900 border border-transparent flex items-center justify-center gap-1.5';
+    }
+    if (recCard) {
+      recCard.classList.toggle('hidden', state.answerMode === 'text');
+    }
+    if (label) {
+      label.textContent = state.answerMode === 'text'
+        ? 'Gõ câu trả lời bằng chữ của bạn:'
+        : 'Lời bạn đã nói (hoặc gõ trực tiếp):';
+    }
+    if (ta) {
+      ta.rows = state.answerMode === 'text' ? 5 : 3;
+      if (state.answerMode === 'text') {
+        ta.placeholder = 'Gõ hoặc dán câu trả lời tiếng Anh của bạn vào đây rồi bấm "✨ Chấm Điểm AI"...';
+        try { ta.focus(); } catch (e) {}
+      } else {
+        ta.placeholder = 'Nhấn micro bên dưới để nói (lời nói sẽ tự động hiện thành chữ ở đây), hoặc gõ / sửa trực tiếp trước khi chấm...';
+      }
+    }
+  }
+
+  function speakTypedAnswer() {
+    const trBox = document.getElementById('spLiveTranscriptText');
+    const text = (trBox ? trBox.value : state.liveTranscript || '').trim();
+    if (!text) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('Chưa có câu trả lời bằng chữ để đọc!', 'info');
+      } else {
+        alert('Hãy nhập câu trả lời bằng chữ vào ô trước khi nghe thử.');
+      }
+      return;
+    }
+    speakPrompt(text);
+  }
+
   // Public API
   window.SpeakingEngine = {
     init: init,
     setPart: setPart,
+    setAnswerMode: setAnswerMode,
+    speakTypedAnswer: speakTypedAnswer,
     selectTopicIndex: selectTopicIndex,
     selectQuestionIndex: selectQuestionIndex,
     handleSearch: handleSearch,
@@ -2822,6 +2905,9 @@ Respond ONLY with a valid JSON object matching this schema:
 
   function handleTranscriptInput(val) {
     state.liveTranscript = val;
+    if (!state.isRecording) {
+      state.preferTextTranscript = true;
+    }
     const words = (val || '').trim() ? (val || '').trim().split(/\s+/).length : 0;
     const badge = document.getElementById('spWordCountBadge');
     if (badge) badge.textContent = words + ' từ';

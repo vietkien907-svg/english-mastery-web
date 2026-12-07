@@ -798,9 +798,9 @@ Evaluate the candidate's spoken response strictly according to the Official IELT
    - Speech rate, continuity, hesitation (content vs language search), repetition, self-correction.
    - Use of cohesive devices, discourse markers, connectors, logical idea development.
 2. Lexical Resource (LR):
-   - Variety, precision, flexibility of vocabulary.
-   - Use of collocations, idioms, less common / topic-specific terms, awareness of style and collocation.
-   - Penalize overused basic words ("good", "bad", "like", "very", "think").
+   - Naturalness, clarity, and ability to paraphrase or explain ideas smoothly using everyday English.
+   - Do NOT require rare idioms or academic C2 collocations to reach Band 6.5–7.5 if the candidate expresses clear, natural ideas accurately.
+   - Only note repetitive phrasing gently; suggest easy, natural conversational phrasing.
 3. Grammatical Range & Accuracy (GRA):
    - Balance of simple and complex sentence structures (relative clauses, conditionals, passive, inversion, cleft sentences).
    - Frequency of error-free sentences, systemic vs non-systemic errors (tense consistency, agreement, prepositions, articles).
@@ -830,9 +830,9 @@ Respond ONLY with a valid, clean JSON object matching this exact structure:
       "collocationsUsed": ["collocation 1", "collocation 2"],
       "suggestedUpgrades": [
         {
-          "original": "từ/cụm từ cơ bản trong bài",
-          "upgrade": "cụm từ Band 8.0+ tương đương",
-          "reason": "Giải thích vì sao cụm từ nâng cấp này tự nhiên và đắt giá hơn"
+          "original": "cụm lặp hoặc chưa tự nhiên (nếu có)",
+          "upgrade": "cách nói tự nhiên, dễ dùng (Band 7.0–7.5)",
+          "reason": "Gợi ý nhẹ nhàng giúp nói trôi hơn, không bắt buộc học thuộc"
         }
       ]
     },
@@ -1033,52 +1033,52 @@ Please provide the rigorous evaluation and JSON response.`;
       fcImprovements.unshift('Đọc kỹ từ khóa đề bài và trả lời thẳng vào trọng tâm câu hỏi');
     }
 
-    // 2. Lexical Resource (LR) - Never inflate short answers!
+    // 2. Lexical Resource (LR) - Natural, clear spoken English without forcing rare collocations
     const uniqueWordsSet = new Set(cleanWords);
     const ttr = wordCount > 0 ? uniqueWordsSet.size / wordCount : 0;
-    const advancedWords = Array.from(uniqueWordsSet).filter(w => w.length >= 7 && !stopWords.has(w));
+    const expressiveWords = Array.from(uniqueWordsSet).filter(w => w.length >= 6 && !stopWords.has(w));
     const basicRepeats = (text.match(/\b(good|bad|very|nice|big|small|thing|things|stuff)\b/gi) || []).length;
 
-    let lr = 4.0;
+    let lr = 4.5;
     if (wordCount < 10) {
       lr = 3.5;
     } else if (wordCount < 18) {
-      lr = 4.5 + (advancedWords.length >= 2 ? 0.5 : 0);
+      lr = 5.0 + (expressiveWords.length >= 2 ? 0.5 : 0);
     } else if (wordCount < 32) {
-      lr = 5.0 + (advancedWords.length >= 3 ? 0.5 : 0) + (advancedWords.length >= 5 ? 0.5 : 0);
+      lr = 5.5 + (expressiveWords.length >= 3 ? 0.5 : 0) + (discourseCount >= 1 ? 0.5 : 0);
     } else {
-      lr = 5.5 + (advancedWords.length >= 4 ? 0.5 : 0) + (advancedWords.length >= 8 ? 0.5 : 0) + (ttr >= 0.62 ? 0.5 : 0);
+      lr = 6.0 + (expressiveWords.length >= 4 ? 0.5 : 0) + (ttr >= 0.55 ? 0.5 : 0) + (discourseCount >= 2 ? 0.5 : 0);
     }
-    if (basicRepeats >= 3) lr = Math.max(3.5, lr - 0.5);
+    if (basicRepeats >= 6) lr = Math.max(4.5, lr - 0.5);
     lr = Math.min(8.0, lr);
 
-    // Detect repeated basic words & suggest upgrades
+    // Optional natural everyday upgrades (easy to speak, never forced academic C2 jargon)
     const suggestedUpgrades = [];
     const lowerText = text.toLowerCase();
-    
+
     if (/\bvery\s+good\b/.test(lowerText) || /\bgood\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "good / very good", upgrade: "exceptional / commendable / of superior quality", reason: "Thay thế tính từ đơn giản bằng từ học thuật thể hiện sự tinh tế" });
+      suggestedUpgrades.push({ original: "good / very good", upgrade: "really helpful / pretty nice / enjoyable", reason: "Gợi ý tự nhiên & dễ nói miệng hơn thay vì lặp 'good' (không bắt buộc)" });
     }
     if (/\bi\s+think\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "I think", upgrade: "From my standpoint / I am strongly inclined to believe", reason: "Tránh lặp cụm từ quen thuộc, tăng tính học thuật và trang trọng" });
+      suggestedUpgrades.push({ original: "I think", upgrade: "Honestly / For me / In my view", reason: "Đổi gió nhẹ khi mở câu để nghe giống văn nói tự nhiên" });
     }
     if (/\ba\s+lot\s+of\b/.test(lowerText) || /\bmany\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "a lot of / many", upgrade: "a myriad of / a substantial quantity of / a multitude of", reason: "Dùng từ định lượng học thuật cho bài thi Speaking" });
+      suggestedUpgrades.push({ original: "a lot of / many", upgrade: "plenty of / quite a few", reason: "Cụm đơn giản hàng ngày nhưng giúp điểm từ vựng lên Band 7.0+ dễ dàng" });
     }
     if (/\bhappy\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "happy", upgrade: "elated / walking on air / utterly exhilarated", reason: "Idiom và tính từ biểu cảm mạnh giúp đạt điểm Lexical Band 7.5+" });
+      suggestedUpgrades.push({ original: "happy", upgrade: "really glad / excited / felt great", reason: "Diễn đạt tự nhiên, dễ nhớ khi kể chuyện" });
     }
     if (/\bimportant\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "important", upgrade: "of paramount importance / pivotal / integral", reason: "Nâng cấp cụm collocation mang tính học thuật cao" });
+      suggestedUpgrades.push({ original: "important", upgrade: "pretty important / makes a big difference", reason: "Nói nhẹ nhàng, tự nhiên như người bản xứ giao tiếp" });
     }
     if (/\bdifficult\b/.test(lowerText) || /\bhard\b/.test(lowerText)) {
-      suggestedUpgrades.push({ original: "difficult / hard", upgrade: "exceedingly challenging / posed formidable hurdles", reason: "Diễn đạt sắc thái thử thách một cách tinh tế" });
+      suggestedUpgrades.push({ original: "difficult / hard", upgrade: "a bit tough / pretty tricky", reason: "Ngắn gọn, dễ bật ra ngay mà vẫn ăn điểm tự nhiên" });
     }
 
     if (suggestedUpgrades.length === 0) {
       suggestedUpgrades.push(
-        { original: "like", upgrade: "have a keen affinity for / be captivated by", reason: "Nâng cấp động từ chỉ sở thích" },
-        { original: "because", upgrade: "given that / on the grounds that", reason: "Liên từ nguyên nhân học thuật" }
+        { original: "like", upgrade: "really enjoy / be into", reason: "Gợi ý nhẹ dễ nhớ, không ép dùng từ khó" },
+        { original: "because", upgrade: "mainly because / since", reason: "Mở rộng lý do mượt hơn trong văn nói" }
       );
     }
 
@@ -1165,17 +1165,17 @@ Please provide the rigorous evaluation and JSON response.`;
     else if (part === '3' && wordCount < 35) rawOverall = Math.min(rawOverall, 5.5);
     const overallBand = Math.round(rawOverall * 2) / 2;
 
-    // Native Rewrite preserving candidate's ideas
+    // Natural spoken Band 7.5 rewrite preserving candidate's ideas (no stiff jargon)
     let upgradedAnswer = '';
     const safeTopic = (item.topicTitle || 'this topic').toLowerCase();
     const cleanQ = (item.questionText || '').replace(/\?$/, '');
 
     if (part === '2') {
-      upgradedAnswer = `To be completely candid, when reflect upon ${safeTopic}, the very first experience that springs vividly to mind is ${text.slice(0, 80).replace(/^[a-z]/, c => c.toUpperCase())}... What made this experience singularly memorable was not merely the steep learning curve involved, but also the profound resilience it instilled in me. Looking back in hindsight, having to navigate through unexpected complications fundamentally reshaped my perspective and equipped me with invaluable problem-solving skills for the long haul.`;
+      upgradedAnswer = `Honestly, when it comes to ${safeTopic}, the first thing that comes to mind is ${text.slice(0, 80)}... What made it really meaningful to me was not just what happened, but also how much I learned from it. Looking back, that experience genuinely helped me become more confident and practical in daily life.`;
     } else if (part === '3') {
-      upgradedAnswer = `From an analytical standpoint, regarding the question of whether ${cleanQ.toLowerCase()}, I am strongly inclined to believe that there is no singular black-or-white answer. On the one hand, ${text.slice(0, 60)}... On the other hand, from a broader societal perspective, striking a delicate equilibrium remains of paramount importance. Ultimately, adopting a proactive and adaptable mindset makes an immense difference in tackling such multifaceted challenges.`;
+      upgradedAnswer = `Honestly, regarding whether ${cleanQ.toLowerCase()}, I think it really depends on the situation. On the one hand, ${text.slice(0, 60)}... On the other hand, in everyday life in Vietnam, practical benefits and balance matter most. So overall, taking a realistic and flexible approach usually works best.`;
     } else {
-      upgradedAnswer = `Well, frankly speaking, when it comes to ${cleanQ.toLowerCase()}, I would definitely argue that ${text.slice(0, 50).toLowerCase()}... More specifically, it has played an indispensable role in shaping my personal routine. In addition, I find that allocating deliberate attention to this area not only broadens my horizon but also yields tremendous practical benefits in the long run.`;
+      upgradedAnswer = `To be honest, about ${cleanQ.toLowerCase()}, I'd say ${text.slice(0, 50).toLowerCase()}... Mainly because it fits my daily routine well and keeps things simple. For example, I try to stick to practical habits that actually work for me.`;
     }
 
     return {
@@ -1189,26 +1189,26 @@ Please provide the rigorous evaluation and JSON response.`;
         },
         lexical: {
           band: lr,
-          feedback: ` Ghi nhận ${wordCount} từ tiếng Anh hợp lệ (${advancedWords.length} từ vựng học thuật/dài). ${wordCount < 18 ? 'Câu quá ngắn nên chưa đủ cơ sở đánh giá vốn từ phong phú.' : 'Hãy bổ sung thêm Collocations và Idioms sát chủ đề để nâng Band.'}`,
-          collocationsUsed: advancedWords.slice(0, 4),
+          feedback: `Ghi nhận ${wordCount} từ tiếng Anh hợp lệ (${expressiveWords.length} từ diễn đạt rõ ý). ${wordCount < 18 ? 'Câu hơi ngắn — chỉ cần thêm 1 câu giải thích đơn giản là điểm từ vựng sẽ tăng.' : 'Diễn đạt rõ ràng, tự nhiên — không cần ép nhồi collocation học thuật vẫn đạt Band tốt.'}`,
+          collocationsUsed: expressiveWords.slice(0, 4),
           suggestedUpgrades: suggestedUpgrades
         },
         grammar: {
           band: gra,
-          feedback: `Phát hiện ${clauses} mệnh đề phức trong bài nói. Cấu trúc câu cơ bản chuẩn xác. Hãy lồng ghép thêm câu điều kiện hỗn hợp hoặc đảo ngữ để bứt phá lên Band 7.5+.`,
+          feedback: `Phát hiện ${clauses} mệnh đề nối (because, when, which, if...). Chỉ cần nói đúng thì cơ bản và dùng câu ghép ngắn là đủ đạt Band 6.5–7.5.`,
           errors: errors
         },
         pronunciation: {
           band: pr,
-          feedback: `Tốc độ nói trung bình đạt ${wpm} từ/phút (chuẩn IELTS: 110–140 WPM). Phát âm tương đối rõ ràng. Cần chú ý nhấn đúng trọng âm câu (sentence stress) và nối âm cuối (linking sounds) mượt mà hơn.`
+          feedback: `Tốc độ nói trung bình đạt ${wpm} từ/phút (chuẩn IELTS tự nhiên: 100–145 WPM). Hãy nói chậm vừa phải, rõ từng ý thay vì cố nói nhanh.`
         }
       },
       upgradedAnswer: upgradedAnswer,
       topicVocabulary: [
-        { phrase: "of paramount importance", ipa: "/əv ˈpærəmaʊnt ɪmˈpɔːtns/", meaning: "Có tầm quan trọng tối cao, cốt lõi" },
-        { phrase: "leave an indelible impression", ipa: "/liːv ən ɪnˈdelɪbl ɪmˈpreʃn/", meaning: "Để lại ấn tượng sâu đậm khó phai" },
-        { phrase: "strike a delicate balance", ipa: "/straɪk ə ˈdelɪkət ˈbæləns/", meaning: "Tạo sự cân bằng tinh tế giữa các yếu tố" },
-        { phrase: "steep learning curve", ipa: "/stiːp ˈlɜːrnɪŋ kɜːrv/", meaning: "Quá trình học hỏi nhiều thử thách ban đầu" }
+        { phrase: "To be honest / Honestly", ipa: "/tuː bi ˈɒnɪst/", meaning: "Thành thật mà nói (mở câu siêu tự nhiên)" },
+        { phrase: "Mainly because", ipa: "/ˈmeɪnli bɪˈkɒz/", meaning: "Chủ yếu là vì (mở rộng lý do rất dễ dùng)" },
+        { phrase: "make a big difference", ipa: "/meɪk ə bɪɡ ˈdɪfrəns/", meaning: "Tạo ra khác biệt rõ rệt / rất có ích" },
+        { phrase: "All in all / Overall", ipa: "/ɔːl ɪn ɔːl/", meaning: "Nói chung là (chốt câu gọn gàng)" }
       ],
       transcript: text || '(Ghi âm trực tiếp - không có văn bản live)',
       speakingDurationSec: dur,
@@ -2394,6 +2394,63 @@ Respond ONLY with a valid JSON object matching this schema:
     };
   }
 
+  function buildSimpleSpeakingGuide(sampleAnswer, part, existingIdeas) {
+    const sents = String(sampleAnswer || '')
+      .split(/(?<=[.!?])\s+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    const cut = (s, max = 145) => (s && s.length > max ? s.slice(0, max).trim() + '...' : s);
+    const guide = [];
+    if (sents.length >= 1) {
+      guide.push(`<strong>1. Trả lời thẳng ngay câu đầu:</strong> <span class="italic text-slate-600">"${cut(sents[0])}"</span>`);
+    }
+    if (sents.length >= 2) {
+      guide.push(`<strong>2. Nói thêm 1 lý do / chi tiết dễ nhớ:</strong> <span class="italic text-slate-600">"${cut(sents[1])}"</span>`);
+    }
+    if (sents.length >= 3) {
+      guide.push(`<strong>3. Chốt ý hoặc nêu ví dụ đời thường:</strong> <span class="italic text-slate-600">"${cut(sents[sents.length - 1])}"</span>`);
+    }
+    if (!guide.length && Array.isArray(existingIdeas) && existingIdeas.length) {
+      return existingIdeas;
+    }
+    if (!guide.length) {
+      guide.push(
+        part === '2'
+          ? 'Kể theo 3 mốc đơn giản: Đó là gì/ai → Chuyện gì xảy ra → Cảm nhận thật của bạn.'
+          : part === '3'
+            ? 'Nói theo 3 bước: Ý kiến của bạn → Tại sao lại vậy → 1 ví dụ quen thuộc ở Việt Nam.'
+            : 'Nói theo 2–3 câu ngắn: Trả lời Yes/No hoặc chọn 1 ý → Lý do ngắn (because...) → Ví dụ bản thân.'
+      );
+    }
+    return guide;
+  }
+
+  function getEasyConnectors(part) {
+    if (part === '2') {
+      return [
+        { phrase: "I'd like to talk about...", vi: 'Mở bài tự nhiên' },
+        { phrase: 'Actually, it happened when...', vi: 'Kể bối cảnh' },
+        { phrase: 'What I liked most was...', vi: 'Nhấn điều đáng nhớ' },
+        { phrase: 'All in all, it taught me...', vi: 'Chốt bài nhẹ nhàng' }
+      ];
+    }
+    if (part === '3') {
+      return [
+        { phrase: 'Honestly, I think...', vi: 'Nêu quan điểm' },
+        { phrase: 'One big reason is that...', vi: 'Giải thích vì sao' },
+        { phrase: 'For example, in Vietnam...', vi: 'Lấy ví dụ thực tế' },
+        { phrase: 'It really depends on...', vi: 'Trả lời linh hoạt 2 chiều' }
+      ];
+    }
+    return [
+      { phrase: 'To be honest,...', vi: 'Mở câu rất tự nhiên' },
+      { phrase: 'For me, I usually...', vi: 'Nói thói quen bản thân' },
+      { phrase: 'Mainly because...', vi: 'Thêm lý do ngắn' },
+      { phrase: 'For example,...', vi: 'Chốt ví dụ đời thường' }
+    ];
+  }
+
   function renderIdeaBox() {
     const boxEl = document.getElementById('spIdeaBoxZone');
     if (!boxEl) return;
@@ -2409,10 +2466,10 @@ Respond ONLY with a valid JSON object matching this schema:
             <div class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-sm">💡</div>
             <div>
               <div class="flex items-center gap-2">
-                <span class="font-bold text-sm text-[#0f172a]">Gợi Ý Ý Tưởng & Từ Vựng Cốt Lõi</span>
+                <span class="font-bold text-sm text-[#0f172a]">Gợi Ý Cách Nói Đơn Giản & Bài Mẫu</span>
                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Band ${state.ideaBand}</span>
               </div>
-              <p class="text-xs text-[#64748b]">Dàn ý gợi ý, collocations đắt giá kèm IPA & bài mẫu phát âm tự nhiên</p>
+              <p class="text-xs text-[#64748b]">Khung nói 3 bước dễ mở miệng để đủ band · không ép học thuộc collocation</p>
             </div>
           </div>
           <button type="button" class="ni-nav-btn text-xs font-semibold py-1.5 px-3 flex items-center gap-1.5">
@@ -2424,6 +2481,11 @@ Respond ONLY with a valid JSON object matching this schema:
       return;
     }
 
+    const cur = getCurrentItem();
+    const partNow = (cur && cur.part) || state.currentPart || '1';
+    const simpleSteps = ideaData ? buildSimpleSpeakingGuide(ideaData.sampleAnswer, partNow, ideaData.ideas) : [];
+    const easyConnectors = getEasyConnectors(partNow);
+
     // Expanded State
     boxEl.innerHTML = `
       <div class="space-y-3">
@@ -2433,10 +2495,10 @@ Respond ONLY with a valid JSON object matching this schema:
             <div class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-sm">💡</div>
             <div>
               <div class="flex items-center gap-2">
-                <span class="font-bold text-sm text-[#0f172a]">Gợi Ý Ý Tưởng & Từ Vựng Cốt Lõi</span>
+                <span class="font-bold text-sm text-[#0f172a]">Gợi Ý Cách Nói Đơn Giản & Bài Mẫu</span>
                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Band ${state.ideaBand}</span>
               </div>
-              <p class="text-xs text-[#64748b]">Dàn ý lập luận, collocations ăn điểm kèm phiên âm IPA & câu mẫu tự nhiên</p>
+              <p class="text-xs text-[#64748b]">Nói tự nhiên theo 3 bước ngắn gọn — chỉ cần trả lời rõ ý, không ép collocation khó</p>
             </div>
           </div>
           <button type="button" class="ni-nav-btn text-xs font-semibold py-1 px-3 flex items-center gap-1.5">
@@ -2457,68 +2519,45 @@ Respond ONLY with a valid JSON object matching this schema:
             `).join('')}
           </div>
           <div class="flex items-center gap-2 text-xs">
-            <button type="button" onclick="SpeakingEngine.generateAiIdeaWithGroq()" class="text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1" title="Nhờ Groq Llama-3 tạo dàn ý và từ vựng mới">
-              <span>✨ AI Tạo Ý Mới</span>
+            <button type="button" onclick="SpeakingEngine.generateAiIdeaWithGroq()" class="text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1" title="Nhờ Groq Llama-3 tạo dàn ý đơn giản mới">
+              <span>✨ AI Gợi Ý Dễ Nói</span>
             </button>
             <span class="text-slate-300">|</span>
             <button type="button" onclick="SpeakingEngine.refreshIdea(true)" class="text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-1" title="Khôi phục dữ liệu tủ chuẩn">
               <span>🔄 Dữ Liệu Tủ</span>
             </button>
             <span class="text-slate-300">|</span>
-            <span class="text-[11px] font-medium text-slate-500">${ideaData && ideaData.source === 'groq_ai' ? '⚡ Llama-3 AI' : '📚 Bộ Tủ IELTS'}</span>
+            <span class="text-[11px] font-medium text-slate-500">${ideaData && ideaData.source === 'groq_ai' ? '⚡ Llama-3 AI' : '📚 Bộ Tủ Cá Nhân'}</span>
           </div>
         </div>
 
         ${state.isIdeaLoading ? `
           <div class="py-8 text-center text-slate-500">
             <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-amber-500 border-t-transparent mb-2"></div>
-            <p class="text-xs font-semibold">Đang tổng hợp ý tưởng & từ vựng Band ${state.ideaBand}...</p>
+            <p class="text-xs font-semibold">Đang chuẩn bị gợi ý đơn giản Band ${state.ideaBand}...</p>
           </div>
         ` : (ideaData ? `
-          <!-- Section 1: Ideas -->
-          <div class="p-3 bg-amber-50/50 rounded-xl border border-amber-200/60">
-            <span class="text-xs font-extrabold uppercase tracking-wide text-amber-900 block mb-1.5">🎯 Dàn Ý & Hướng Trả Lời:</span>
-            <ul class="text-xs text-slate-700 space-y-1 pl-4 list-disc marker:text-amber-500">
-              ${(ideaData.ideas || []).map(id => `<li>${id}</li>`).join('')}
-            </ul>
-          </div>
-
-          <!-- Section 2: Vocab -->
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-extrabold uppercase tracking-wide text-indigo-900">🔑 Từ Vựng & Collocations Ăn Điểm:</span>
-              <button type="button" onclick="SpeakingEngine.saveAllIdeaVocabToDeck()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
-                <span>+ Lưu Toàn Bộ (${(ideaData.vocabulary || []).length} từ) Vào Thẻ Từ</span>
-              </button>
+          <!-- Section 1: Easy 3-Step Speaking Roadmap -->
+          <div class="p-3 bg-amber-50/60 rounded-xl border border-amber-200/70 space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-1">
+              <span class="text-xs font-extrabold uppercase tracking-wide text-amber-900">🗣️ Gợi Ý Nói Nhanh 3 Bước (Không Cần Thuộc Lòng):</span>
+              <span class="text-[11px] font-semibold text-amber-700">Chỉ cần nói đúng ý, rõ ràng là đủ Band</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              ${(ideaData.vocabulary || []).map(v => `
-                <div class="p-2.5 bg-white rounded-xl border border-slate-200 hover:border-indigo-300 transition-all flex flex-col justify-between">
-                  <div>
-                    <div class="flex items-center justify-between gap-1 mb-0.5">
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-bold text-xs text-[#0f172a]">${v.phrase}</span>
-                        ${v.meaning && v.meaning.includes('[2000 Idioms]') ? '<span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">2000 Idioms</span>' : ''}
-                      </div>
-                      <button type="button" onclick="SpeakingEngine.speakPhrase('${v.phrase.replace(/'/g, "\'")}')" class="text-slate-400 hover:text-indigo-600 text-xs px-1" title="Phát âm">
-                        🔊
-                      </button>
-                    </div>
-                    <div class="text-[11px] font-mono text-slate-500 mb-1">${v.ipa || ''}</div>
-                    <div class="text-xs text-slate-600">${v.meaning || ''}</div>
-                  </div>
-                  <div class="pt-2 mt-2 border-t border-slate-100 flex justify-end">
-                    <button type="button" onclick="SpeakingEngine.saveIdeaVocab('${v.phrase.replace(/'/g, "\'")}', '${(v.ipa||'').replace(/'/g, "\'")}', '${(v.meaning||'').replace(/'/g, "\'")}')"
-                      class="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-md transition-colors">
-                      + Thẻ từ
-                    </button>
-                  </div>
-                </div>
+            <ul class="text-xs text-slate-700 space-y-1.5 pl-1 list-none">
+              ${simpleSteps.map(id => `<li class="leading-relaxed">${id}</li>`).join('')}
+            </ul>
+            <div class="pt-2 border-t border-amber-200/60 flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-bold text-amber-900">💬 Cụm mở miệng dễ dùng:</span>
+              ${easyConnectors.map(c => `
+                <button type="button" onclick="SpeakingEngine.speakPhrase('${c.phrase.replace(/'/g, "\'")}')" title="${c.vi} (bấm để nghe)"
+                  class="px-2 py-0.5 rounded-lg bg-white border border-amber-200 hover:border-amber-400 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                  🔊 ${c.phrase} <span class="text-slate-400 font-normal">(${c.vi})</span>
+                </button>
               `).join('')}
             </div>
           </div>
 
-          <!-- Section 3: Sample Answer -->
+          <!-- Section 2: Sample Answer -->
           <div class="p-3 bg-white rounded-xl border border-slate-200">
             <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
               <span class="text-xs font-extrabold uppercase tracking-wide text-[#0f172a]">🗣️ Câu Trả Lời Mẫu Tự Nhiên (Band ${state.ideaBand}):</span>
@@ -2546,6 +2585,47 @@ Respond ONLY with a valid JSON object matching this schema:
               </div>
             ` : ''}
           </div>
+
+          <!-- Section 3: Optional Vocab (Collapsed by default so learner isn't pressured) -->
+          ${(ideaData.vocabulary && ideaData.vocabulary.length) ? `
+          <details class="p-2.5 bg-slate-50/70 rounded-xl border border-slate-200/80">
+            <summary class="text-xs font-bold text-slate-600 hover:text-indigo-700 cursor-pointer flex items-center justify-between select-none">
+              <span>📖 Từ vựng & Collocations tham khảo thêm (${ideaData.vocabulary.length} cụm · Không bắt buộc dùng)</span>
+            </summary>
+            <div class="mt-2.5 space-y-2">
+              <div class="flex justify-end">
+                <button type="button" onclick="SpeakingEngine.saveAllIdeaVocabToDeck()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                  <span>+ Lưu Toàn Bộ Vào Thẻ Từ</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${ideaData.vocabulary.map(v => `
+                  <div class="p-2.5 bg-white rounded-xl border border-slate-200 hover:border-indigo-300 transition-all flex flex-col justify-between">
+                    <div>
+                      <div class="flex items-center justify-between gap-1 mb-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="font-bold text-xs text-[#0f172a]">${v.phrase}</span>
+                          ${v.meaning && v.meaning.includes('[2000 Idioms]') ? '<span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">2000 Idioms</span>' : ''}
+                        </div>
+                        <button type="button" onclick="SpeakingEngine.speakPhrase('${v.phrase.replace(/'/g, "\'")}')" class="text-slate-400 hover:text-indigo-600 text-xs px-1" title="Phát âm">
+                          🔊
+                        </button>
+                      </div>
+                      <div class="text-[11px] font-mono text-slate-500 mb-1">${v.ipa || ''}</div>
+                      <div class="text-xs text-slate-600">${v.meaning || ''}</div>
+                    </div>
+                    <div class="pt-2 mt-2 border-t border-slate-100 flex justify-end">
+                      <button type="button" onclick="SpeakingEngine.saveIdeaVocab('${v.phrase.replace(/'/g, "\'")}', '${(v.ipa||'').replace(/'/g, "\'")}', '${(v.meaning||'').replace(/'/g, "\'")}')"
+                        class="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-md transition-colors">
+                        + Thẻ từ
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </details>
+          ` : ''}
         ` : `
           <div class="py-4 text-center text-xs text-slate-400">
             Bấm "Khám Phá" để tải dàn ý & từ vựng gợi ý.

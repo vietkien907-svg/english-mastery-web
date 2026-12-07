@@ -397,10 +397,11 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       state.audioChunks = [];
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
-      
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+      const mimeType = (typeof MediaRecorder.isTypeSupported === 'function')
+        ? (candidates.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '')
+        : '';
+
       state.mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
 
       state.mediaRecorder.ondataavailable = function (e) {
@@ -409,7 +410,10 @@
 
       state.mediaRecorder.onstop = function () {
         stream.getTracks().forEach(t => t.stop());
-        const blobType = state.audioChunks[0]?.type || 'audio/webm';
+        const chunkType = state.audioChunks[0] && state.audioChunks[0].type ? state.audioChunks[0].type : '';
+        const recType = (state.mediaRecorder && state.mediaRecorder.mimeType) ? state.mediaRecorder.mimeType : '';
+        const isApple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent || '') && !window.MSStream;
+        const blobType = chunkType || recType || mimeType || (isApple ? 'audio/mp4' : 'audio/webm');
         state.audioBlob = new Blob(state.audioChunks, { type: blobType });
         if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
         state.audioUrl = URL.createObjectURL(state.audioBlob);
@@ -719,18 +723,30 @@
             return;
           }
           console.warn('Groq API failed, falling back to calibrated local evaluation:', apiErr);
-          const checkFallback = validateSpokenResponse(transcript, cur.part);
+          const curTxt = (transcriptInput ? transcriptInput.value : state.liveTranscript || '').trim();
+          const checkFallback = validateSpokenResponse(curTxt, cur.part);
           if (!checkFallback.valid) {
-            alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkFallback.message);
+            const reason = (apiErr && apiErr.message) ? apiErr.message : 'Groq Whisper không tách được chữ từ file ghi âm';
+            if (useAudio) {
+              alert('⚠️ Không tự chuyển giọng nói sang chữ được (' + reason + ').\n\nBạn hãy gõ/dán nhanh câu trả lời vào ô "Lời bạn đã nói (hoặc gõ trực tiếp)" ở trên rồi bấm "✨ Chấm Điểm AI" nhé!');
+              setAnswerMode('text');
+            } else {
+              alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkFallback.message);
+            }
             return;
           }
-          evaluation = evaluateLocally(cur, transcript, effectiveDur);
+          evaluation = evaluateLocally(cur, curTxt, effectiveDur);
           evaluation.source = 'Local Calibrated Examiner (' + (apiErr.shortReason || 'Groq tạm quá tải') + ')';
         }
       } else {
         const checkLocal = validateSpokenResponse(transcript, cur.part);
         if (!checkLocal.valid) {
-          alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkLocal.message);
+          if (useAudio && !transcript) {
+            alert('⚠️ Thiết bị không tự chuyển giọng nói sang chữ khi chưa có Groq Key.\n\nBạn hãy chuyển sang "✍️ Trả lời bằng Chữ" để gõ câu trả lời (hoặc gắn Groq Key) rồi bấm "✨ Chấm Điểm AI" nhé!');
+            setAnswerMode('text');
+          } else {
+            alert('⚠️ KHÔNG THỂ CHẤM ĐIỂM:\n' + checkLocal.message);
+          }
           return;
         }
         evaluation = evaluateLocally(cur, transcript, effectiveDur);
@@ -764,15 +780,28 @@
     }
   }
 
-  // Groq Cloud Evaluation Flow
-  async function evaluateViaGroq(apiKey, item, audioBlob, fallbackTranscript) {
-    let transcriptText = fallbackTranscript;
-    if (audioBlob) {
+  async function transcribeAudioViaGroq(apiKey, audioBlob) {
+    const bType = String((audioBlob && audioBlob.type) || '').toLowerCase();
+    const isApple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent || '') && !window.MSStream;
+    let primaryExt = 'webm';
+    if (bType.includes('mp4') || bType.includes('m4a') || bType.includes('aac')) primaryExt = 'mp4';
+    else if (bType.includes('ogg')) primaryExt = 'ogg';
+    else if (bType.includes('wav')) primaryExt = 'wav';
+    else if (bType.includes('mpeg') || bType.includes('mp3')) primaryExt = 'mp3';
+    else if (isApple) primaryExt = 'mp4';
+
+    const attempts = [
+      { model: 'whisper-large-v3-turbo', ext: primaryExt },
+      { model: 'whisper-large-v3', ext: primaryExt },
+      { model: 'whisper-large-v3-turbo', ext: primaryExt === 'mp4' ? 'm4a' : 'mp4' }
+    ];
+
+    let lastErr = '';
+    for (const att of attempts) {
       try {
-        const ext = (audioBlob.type || '').includes('mp4') ? 'm4a' : 'webm';
         const fd = new FormData();
-        fd.append('file', audioBlob, `speech.${ext}`);
-        fd.append('model', 'whisper-large-v3');
+        fd.append('file', audioBlob, `speech.${att.ext}`);
+        fd.append('model', att.model);
         fd.append('language', 'en');
         fd.append('temperature', '0');
 
@@ -783,21 +812,50 @@
         });
         if (trResp.ok) {
           const trData = await trResp.json();
-          if (trData.text) {
-            transcriptText = trData.text.trim();
-            const trBox = document.getElementById('spLiveTranscriptText');
-            if (trBox) {
-              trBox.value = transcriptText;
-              handleTranscriptInput(transcriptText);
-            }
-          }
+          const txt = (trData && trData.text) ? String(trData.text).trim() : '';
+          if (txt) return { text: txt };
+          lastErr = 'Whisper trả về văn bản rỗng (có thể file thu âm bị im lặng hoặc micro quá nhỏ)';
+        } else {
+          const errText = await trResp.text().catch(() => '');
+          lastErr = `Whisper HTTP ${trResp.status}${errText ? ': ' + errText.slice(0, 120) : ''}`;
+          if (trResp.status === 401 || trResp.status === 403) break;
         }
       } catch (e) {
-        console.warn('Whisper transcription failed, using fallback transcript:', e);
+        lastErr = e && e.message ? e.message : 'Lỗi kết nối Whisper';
+      }
+    }
+    return { text: '', error: lastErr || 'Whisper không phản hồi' };
+  }
+
+  // Groq Cloud Evaluation Flow
+  async function evaluateViaGroq(apiKey, item, audioBlob, fallbackTranscript) {
+    let transcriptText = String(fallbackTranscript || '').trim();
+    let whisperErr = '';
+    if (audioBlob && audioBlob.size > 0) {
+      const wr = await transcribeAudioViaGroq(apiKey, audioBlob);
+      if (wr.text) {
+        transcriptText = wr.text;
+        state.liveTranscript = transcriptText;
+        const trBox = document.getElementById('spLiveTranscriptText');
+        if (trBox) trBox.value = transcriptText;
+        const badge = document.getElementById('spWordCountBadge');
+        if (badge) {
+          const wc = transcriptText.split(/\s+/).filter(Boolean).length;
+          badge.textContent = wc + ' từ';
+        }
+      } else if (wr.error) {
+        whisperErr = wr.error;
+        console.warn('Whisper transcription failed:', whisperErr);
       }
     }
 
-    // Validate transcribed speech strictly (reject silent audio / background noise / numbers)
+    // Validate transcribed speech strictly ONLY when we actually got text (or when no Whisper error masked audio)
+    if (!transcriptText && whisperErr && audioBlob && audioBlob.size > 0) {
+      const apiErr = new Error(whisperErr);
+      apiErr.shortReason = whisperErr.slice(0, 48);
+      throw apiErr;
+    }
+
     const trCheck = validateSpokenResponse(transcriptText, item.part);
     if (!trCheck.valid) {
       const invalidErr = new Error(trCheck.message);

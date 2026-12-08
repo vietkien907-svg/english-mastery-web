@@ -1156,13 +1156,13 @@ Respond ONLY with a valid, clean JSON object matching this exact structure:
     },
     "lexical": {
       "band": 6.0,
-      "feedback": "Nhận xét tiếng Việt chi tiết về độ đa dạng từ vựng, các từ lặp và mức độ học thuật.",
-      "collocationsUsed": ["collocation 1", "collocation 2"],
+      "feedback": "Nhận xét tiếng Việt ngắn gọn, dễ hiểu về cách dùng từ theo đúng nội dung bạn vừa nói.",
+      "collocationsUsed": ["cụm từ bạn dùng tốt 1", "cụm từ bạn dùng tốt 2"],
       "suggestedUpgrades": [
         {
-          "original": "cụm lặp hoặc chưa tự nhiên (nếu có)",
-          "upgrade": "cách nói tự nhiên, dễ dùng (Band 7.0–7.5)",
-          "reason": "Gợi ý nhẹ nhàng giúp nói trôi hơn, không bắt buộc học thuộc"
+          "original": "trích đúng 1 cụm bạn đã nói trong bài (tuyệt đối KHÔNG bịa từ không có trong bài)",
+          "upgrade": "cách nói tự nhiên, dễ đọc hơn cho chính ý đó (Band 6.5–7.5)",
+          "reason": "Giải thích ngắn 1 câu dễ hiểu vì sao hợp với bài nói của bạn"
         }
       ]
     },
@@ -1182,9 +1182,9 @@ Respond ONLY with a valid, clean JSON object matching this exact structure:
       "feedback": "Nhận xét tiếng Việt về tốc độ phát âm (WPM), ngữ điệu, trọng âm câu và độ mượt mà khi nối âm."
     }
   },
-  "upgradedAnswer": "Một bài nói mẫu tự nhiên, rõ ràng đạt mức Band 7.0–7.5 dựa trên đúng ý gốc của thí sinh (văn nói trôi chảy, không nhồi từ học thuật khó).",
+  "upgradedAnswer": "Chỉnh mượt lại CHÍNH XÁC nội dung & câu chuyện thí sinh vừa nói (giữ nguyên đồ vật/người/địa điểm thí sinh chọn, sửa lỗi ngữ pháp & câu từ lủng củng để đạt Band 6.5–7.5 dễ đọc, không bịa sang chủ đề khác).",
   "topicVocabulary": [
-    { "phrase": "cụm tự nhiên dễ dùng", "ipa": "/.../", "meaning": "Nghĩa tiếng Việt" }
+    { "phrase": "cụm tự nhiên gắn trực tiếp với chủ đề bài nói của thí sinh", "ipa": "/.../", "meaning": "Nghĩa tiếng Việt ngắn gọn" }
   ]
 }`;
 
@@ -1193,7 +1193,7 @@ Respond ONLY with a valid, clean JSON object matching this exact structure:
       : 'Input Mode: Written Text Answer (do NOT penalize 0s speaking duration in Pronunciation; estimate delivery clarity fairly from sentence flow).';
 
     const userPrompt = `IELTS Speaking Part: ${item.part}
-Target Band Scale: Practical Band 6.0–7.5 (fair official IELTS calibration, reward clear natural communication).
+Target Band Scale: Practical Band 6.0–7.5 (reward clear natural communication; ALL suggestions and rewrites MUST stick 100% to the exact topic/details the candidate actually said — never suggest unrelated idioms or switch their example to a different object/story).
 Question / Cue Card:
 "${item.questionText}"
 
@@ -1275,22 +1275,78 @@ Please provide the rigorous evaluation and JSON response.`;
     return Math.max(minB, Math.min(maxB, rounded));
   }
 
-  function buildCalibratedRewrite(item, text) {
+  function polishUserAnswerCleanly(text, errors) {
+    let clean = String(text || '').trim().replace(/\s+/g, ' ');
+    if (!clean) return '';
+    // Apply any detected grammar fixes directly onto the user's own sentences
+    if (Array.isArray(errors)) {
+      errors.forEach(err => {
+        if (err && err.original && err.correction && !err.correction.includes('/')) {
+          clean = clean.replace(err.original, err.correction);
+        }
+      });
+    }
+    // Capitalize first letter and ensure ending punctuation
+    clean = clean.charAt(0).toUpperCase() + clean.slice(1);
+    if (!/[.!?]$/.test(clean)) clean += '.';
+    return clean;
+  }
+
+  function extractRelevantPhrases(item, text, cleanWords, stopWords) {
+    // Pick up to 4 clear, easy-to-read phrases directly tied to THIS question & the user's words
+    const candidates = [];
+    const seen = new Set();
+    const pushItem = (phrase, ipa, meaning) => {
+      const k = String(phrase || '').toLowerCase();
+      if (!k || seen.has(k) || candidates.length >= 4) return;
+      seen.add(k);
+      candidates.push({ phrase, ipa: ipa || '', meaning });
+    };
+
+    // First look in Unit / Study4 KB collocations that match words in questionText or user's answer
+    const qLower = ((item && item.questionText) || '').toLowerCase();
+    const uLower = String(text || '').toLowerCase();
     const kb = getKnowledgeBankData(item);
-    if (kb && (kb.sampleAnswer || kb.sample80 || kb.sample65)) {
-      return kb.sampleAnswer || kb.sample80 || kb.sample65;
+    if (kb && Array.isArray(kb.collocations)) {
+      const userAndQTokens = new Set((qLower + ' ' + uLower).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length >= 4));
+      kb.collocations.forEach(c => {
+        const pLower = String(c.phrase || '').toLowerCase();
+        const hits = pLower.split(/\s+/).some(w => userAndQTokens.has(w));
+        if (hits) pushItem(c.phrase, c.ipa, c.meaning);
+      });
     }
-    const part = String((item && item.part) || '1');
-    const safeTopic = ((item && item.topicTitle) || 'this topic').toLowerCase();
-    const cleanQ = ((item && item.questionText) || '').replace(/\?$/, '');
-    const snippet = String(text || '').trim().slice(0, 75);
-    if (part === '2') {
-      return `Honestly, when it comes to ${safeTopic}, the first thing that comes to mind is ${snippet}... What made it meaningful to me was how practical and memorable it felt at the time. All in all, it left a lasting positive impact on my daily life.`;
+
+    // Add practical spoken phrases matched to what the user didn't yet use or that directly fit the question
+    if (!/\b(because|since)\b/.test(uLower)) {
+      pushItem('Mainly because ...', '/ˈmeɪnli bɪˈkɒz/', 'Chủ yếu là vì (nối ngay lý do cho câu vừa nói)');
     }
-    if (part === '3') {
-      return `Honestly, regarding whether ${cleanQ.toLowerCase()}, I think it really depends on the situation. One clear reason is that ${snippet}... In Vietnam, practical benefits and balance matter most, so a flexible approach usually works best.`;
+    if (!/\b(for example|for instance)\b/.test(uLower)) {
+      pushItem('For example, ...', '/fɔːr ɪɡˈzɑːmpl/', 'Ví dụ như... (chèn 1 chi tiết thật vào bài nói)');
     }
-    return `To be honest, about ${cleanQ.toLowerCase()}, I'd say ${snippet}... Mainly because it fits my daily routine well and feels comfortable for me.`;
+    if (!/\b(honestly|to be honest|personally)\b/.test(uLower)) {
+      pushItem('To be honest, ...', '/tuː bi ˈɒnɪst/', 'Thành thật mà nói (mở ý tự nhiên)');
+    }
+    if (candidates.length < 3 && cleanWords && cleanWords.length) {
+      const topicWords = Array.from(new Set(cleanWords.filter(w => w.length >= 5 && !stopWords.has(w)))).slice(0, 3);
+      if (topicWords.length) {
+        pushItem(topicWords.join(' · '), '', 'Từ khóa chính bạn đã dùng đúng trọng tâm bài');
+      }
+    }
+    return candidates;
+  }
+
+  function buildCalibratedRewrite(item, text, errors) {
+    const polished = polishUserAnswerCleanly(text, errors);
+    const hasOpener = /^(to be honest|honestly|actually|well|personally|for me|in my view)/i.test(polished);
+    const hasEnding = /(because|overall|all in all|every day|helpful|useful|important|enjoy|prefer)/i.test(polished);
+    let out = polished;
+    if (!hasOpener && out) {
+      out = 'To be honest, ' + out.charAt(0).toLowerCase() + out.slice(1);
+    }
+    if (!hasEnding && out.split(/\s+/).length < 30) {
+      out += ' That is mainly why it matters to me in daily life.';
+    }
+    return out;
   }
 
   // Strictly Calibrated Local IELTS Speaking Evaluator (Band 4.0–7.5, Natural Speech)
@@ -1460,10 +1516,20 @@ Please provide the rigorous evaluation and JSON response.`;
     }
 
     if (suggestedUpgrades.length === 0) {
-      suggestedUpgrades.push(
-        { original: "like", upgrade: "really enjoy / be into", reason: "Gợi ý nhẹ dễ nhớ, không ép dùng từ khó" },
-        { original: "because", upgrade: "mainly because / since", reason: "Mở rộng lý do mượt hơn trong văn nói" }
-      );
+      const sentsCount = text.split(/[.!?]+/).filter(s => s.trim().length > 2).length;
+      if (sentsCount <= 1) {
+        suggestedUpgrades.push({
+          original: 'Bài đang gộp 1 câu dài',
+          upgrade: 'Tách 2–3 câu ngắn: Trả lời thẳng → Because... → For example...',
+          reason: 'Ngắt câu ngắn giúp người nghe dễ theo dõi và tránh hụt hơi'
+        });
+      } else if (!/\b(because|since|so)\b/.test(lowerText)) {
+        suggestedUpgrades.push({
+          original: 'Chưa thấy cụm nêu lý do',
+          upgrade: 'Thêm "Mainly because..." ngay sau ý chính vừa nói',
+          reason: 'Giải thích thêm 1 lý do gắn đúng nội dung bạn vừa nói sẽ tăng điểm Fluency & Coherence'
+        });
+      }
     }
 
     // 3. Grammatical Range & Accuracy (GRA) — Band 4.0–7.5
@@ -1559,7 +1625,8 @@ Please provide the rigorous evaluation and JSON response.`;
     else if (part === '3' && wordCount < 28) rawOverall = Math.min(rawOverall, 5.5);
     const overallBand = clampIeltsBand(rawOverall, 4.0, 7.5);
 
-    const upgradedAnswer = buildCalibratedRewrite(item, text);
+    const upgradedAnswer = buildCalibratedRewrite(item, text, errors);
+    const relevantTopicVocab = extractRelevantPhrases(item, text, cleanWords, stopWords);
 
     return {
       overallBand: overallBand,
@@ -1590,12 +1657,7 @@ Please provide the rigorous evaluation and JSON response.`;
       },
       inputMode: isTextOnly ? 'text' : 'voice',
       upgradedAnswer: upgradedAnswer,
-      topicVocabulary: [
-        { phrase: "To be honest / Honestly", ipa: "/tuː bi ˈɒnɪst/", meaning: "Thành thật mà nói (mở câu siêu tự nhiên)" },
-        { phrase: "Mainly because", ipa: "/ˈmeɪnli bɪˈkɒz/", meaning: "Chủ yếu là vì (mở rộng lý do rất dễ dùng)" },
-        { phrase: "make a big difference", ipa: "/meɪk ə bɪɡ ˈdɪfrəns/", meaning: "Tạo ra khác biệt rõ rệt / rất có ích" },
-        { phrase: "All in all / Overall", ipa: "/ɔːl ɪn ɔːl/", meaning: "Nói chung là (chốt câu gọn gàng)" }
-      ],
+      topicVocabulary: relevantTopicVocab,
       transcript: text || '(Ghi âm trực tiếp - không có văn bản live)',
       speakingDurationSec: dur,
       source: 'Local Smart Heuristic (Chưa có Groq Key)'
@@ -2580,8 +2642,8 @@ Please provide the rigorous evaluation and JSON response.`;
     const topic = item.topicTitle || 'General Speaking';
     const partLabel = part === '2' ? 'Part 2 (Cue Card 2-minute speech)' : `Part ${part}`;
 
-    const prompt = `You are an elite IELTS Speaking Senior Examiner and native British/American coach.
-Generate a structured brainstorming guide for candidate aiming for Target Band ${band}.
+    const prompt = `You are a supportive IELTS Speaking examiner helping a candidate hit Band ${band} (target 6.0–7.5).
+Generate an EASY-TO-READ, natural spoken guide that stays 100% focused on THIS exact question — NO distant academic metaphors or forced rare idioms.
 
 Topic: "${topic}"
 Question/Prompt (${partLabel}): "${qText}"
@@ -2589,17 +2651,16 @@ Question/Prompt (${partLabel}): "${qText}"
 Respond ONLY with a valid JSON object matching this schema:
 {
   "ideas": [
-    "Dàn ý 1 (tiếng Việt): Hướng mở đầu trực tiếp và luận điểm chính",
-    "Dàn ý 2 (tiếng Việt): Chi tiết/ví dụ trải nghiệm thực tế cụ thể",
-    "Dàn ý 3 (tiếng Việt): Cảm xúc, tác động hoặc kết luận sâu sắc"
+    "1. Mở câu trực tiếp (tiếng Việt ngắn gọn + gợi ý câu mở dễ nói)",
+    "2. Lý do chính dễ nhớ (tiếng Việt đơn giản)",
+    "3. Ví dụ đời thường gắn sát câu hỏi (tiếng Việt ngắn gọn)"
   ],
   "vocabulary": [
-    {"phrase": "collocation 1", "ipa": "/.../", "meaning": "nghĩa tiếng Việt súc tích"},
-    {"phrase": "collocation 2", "ipa": "/.../", "meaning": "nghĩa tiếng Việt súc tích"},
-    {"phrase": "collocation 3", "ipa": "/.../", "meaning": "nghĩa tiếng Việt súc tích"},
-    {"phrase": "collocation 4", "ipa": "/.../", "meaning": "nghĩa tiếng Việt súc tích"}
+    {"phrase": "cụm từ đơn giản dễ dùng 1", "ipa": "/.../", "meaning": "nghĩa tiếng Việt ngắn gọn"},
+    {"phrase": "cụm từ đơn giản dễ dùng 2", "ipa": "/.../", "meaning": "nghĩa tiếng Việt ngắn gọn"},
+    {"phrase": "cụm từ đơn giản dễ dùng 3", "ipa": "/.../", "meaning": "nghĩa tiếng Việt ngắn gọn"}
   ],
-  "sampleAnswer": "A highly natural, spoken English sample response at Band ${band} flow, answering the prompt completely (approx 60-90 words for Part 1/3, or 120-150 words for Part 2). Use contractions and natural discourse markers."
+  "sampleAnswer": "A clear, easy-to-read everyday spoken answer at Band ${band} (approx 45-70 words for Part 1/3, or 110-145 words for Part 2). Simple everyday words, natural connectors, directly answering the prompt."
 }`;
 
     const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {

@@ -1182,20 +1182,25 @@ Respond ONLY with a valid, clean JSON object matching this exact structure:
       "feedback": "Nhận xét tiếng Việt về tốc độ phát âm (WPM), ngữ điệu, trọng âm câu và độ mượt mà khi nối âm."
     }
   },
-  "upgradedAnswer": "Một bài nói mẫu hoàn chỉnh đạt Band 8.5 viết lại DỰA TRÊN ĐÚNG 100% Ý TƯỞNG VÀ NỘI DUNG GỐC của thí sinh (giữ nguyên câu chuyện, cảm xúc và thông tin), nâng tầm bằng từ vựng học thuật, liên từ tự nhiên và cấu trúc câu phức đắt giá.",
+  "upgradedAnswer": "Một bài nói mẫu tự nhiên, rõ ràng đạt mức Band 7.0–7.5 dựa trên đúng ý gốc của thí sinh (văn nói trôi chảy, không nhồi từ học thuật khó).",
   "topicVocabulary": [
-    { "phrase": "high-level collocation", "ipa": "/.../", "meaning": "Nghĩa tiếng Việt" }
+    { "phrase": "cụm tự nhiên dễ dùng", "ipa": "/.../", "meaning": "Nghĩa tiếng Việt" }
   ]
 }`;
 
+    const durNote = (audioBlob && audioBlob.size > 0)
+      ? `Voice Recording Duration: ${state.speakingDurationSec} seconds.`
+      : 'Input Mode: Written Text Answer (do NOT penalize 0s speaking duration in Pronunciation; estimate delivery clarity fairly from sentence flow).';
+
     const userPrompt = `IELTS Speaking Part: ${item.part}
+Target Band Scale: Practical Band 6.0–7.5 (fair official IELTS calibration, reward clear natural communication).
 Question / Cue Card:
 "${item.questionText}"
 
-Candidate's Spoken Transcript:
+Candidate's Response:
 "${transcriptText}"
 
-Speaking Duration: ${state.speakingDurationSec} seconds.
+${durNote}
 Please provide the rigorous evaluation and JSON response.`;
 
     const candidateModels = [
@@ -1247,12 +1252,48 @@ Please provide the rigorous evaluation and JSON response.`;
 
     const rawContent = chatData.choices?.[0]?.message?.content;
     const parsed = JSON.parse(rawContent);
+    const cr = parsed.criteria || {};
+    const fcB = clampIeltsBand(cr.fluency && cr.fluency.band, 4.0, 7.5);
+    const lrB = clampIeltsBand(cr.lexical && cr.lexical.band, 4.0, 7.5);
+    const graB = clampIeltsBand(cr.grammar && cr.grammar.band, 4.0, 7.5);
+    const prB = clampIeltsBand(cr.pronunciation && cr.pronunciation.band, 4.0, 7.5);
+    if (cr.fluency) cr.fluency.band = fcB;
+    if (cr.lexical) cr.lexical.band = lrB;
+    if (cr.grammar) cr.grammar.band = graB;
+    if (cr.pronunciation) cr.pronunciation.band = prB;
+    parsed.overallBand = clampIeltsBand((fcB + lrB + graB + prB) / 4, 4.0, 7.5);
+    parsed.inputMode = (audioBlob && audioBlob.size > 0) ? 'voice' : 'text';
     parsed.transcript = transcriptText;
     parsed.source = `Groq Cloud (${usedModel})`;
     return parsed;
   }
 
-  // Strictly Calibrated Local IELTS Speaking Evaluator (IDP / BC Band Descriptors)
+  function clampIeltsBand(val, minB = 4.0, maxB = 7.5) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 6.0;
+    const rounded = Math.round(n * 2) / 2;
+    return Math.max(minB, Math.min(maxB, rounded));
+  }
+
+  function buildCalibratedRewrite(item, text) {
+    const kb = getKnowledgeBankData(item);
+    if (kb && (kb.sampleAnswer || kb.sample80 || kb.sample65)) {
+      return kb.sampleAnswer || kb.sample80 || kb.sample65;
+    }
+    const part = String((item && item.part) || '1');
+    const safeTopic = ((item && item.topicTitle) || 'this topic').toLowerCase();
+    const cleanQ = ((item && item.questionText) || '').replace(/\?$/, '');
+    const snippet = String(text || '').trim().slice(0, 75);
+    if (part === '2') {
+      return `Honestly, when it comes to ${safeTopic}, the first thing that comes to mind is ${snippet}... What made it meaningful to me was how practical and memorable it felt at the time. All in all, it left a lasting positive impact on my daily life.`;
+    }
+    if (part === '3') {
+      return `Honestly, regarding whether ${cleanQ.toLowerCase()}, I think it really depends on the situation. One clear reason is that ${snippet}... In Vietnam, practical benefits and balance matter most, so a flexible approach usually works best.`;
+    }
+    return `To be honest, about ${cleanQ.toLowerCase()}, I'd say ${snippet}... Mainly because it fits my daily routine well and feels comfortable for me.`;
+  }
+
+  // Strictly Calibrated Local IELTS Speaking Evaluator (Band 4.0–7.5, Natural Speech)
   function evaluateLocally(item, transcript, durationSec) {
     const part = String((item && item.part) || '1');
     const validation = validateSpokenResponse(transcript, part);
@@ -1297,90 +1338,103 @@ Please provide the rigorous evaluation and JSON response.`;
     });
     const isOffTopic = promptRoots.length >= 2 && topicHits === 0 && wordCount < 35;
 
-    // 1. Fluency & Coherence (FC)
-    let fc = 5.0;
+    // 1. Fluency & Coherence (FC) — Fair Band 4.0–7.5 calibration
+    let fc = 5.5;
     let fcFeedback = '';
     const fcStrengths = [];
     const fcImprovements = [];
-    const discourseCount = (text.match(/\b(however|moreover|furthermore|therefore|consequently|for instance|for example|personally|honestly|frankly|in addition|on the other hand|actually|specifically)\b/gi) || []).length;
+    const discourseCount = (text.match(/\b(however|moreover|furthermore|therefore|consequently|for instance|for example|personally|honestly|frankly|in addition|on the other hand|actually|specifically|because|since|so|mainly|overall|all in all)\b/gi) || []).length;
 
     if (part === '1') {
       if (wordCount < 10) {
-        fc = 3.5;
-        fcFeedback = `Câu trả lời quá cụt (${wordCount} từ tiếng Anh). Trong Part 1, trả lời 1 câu ngắn dưới 10 từ bị giới hạn ở mức Band 3.5–4.0.`;
-        fcImprovements.push('Phát triển tối thiểu 2–4 câu (25–45 từ): Trả lời trực tiếp + Giải thích lý do + Ví dụ thực tế');
+        fc = 4.0;
+        fcFeedback = `Câu trả lời quá ngắn (${wordCount} từ). Nên nói 2–3 câu (~25–45 từ) để đạt từ Band 6.0 trở lên.`;
+        fcImprovements.push('Trả lời thẳng + 1 lý do ngắn (because...) + 1 ví dụ quen thuộc');
       } else if (wordCount < 18) {
-        fc = 4.5;
-        fcFeedback = `Câu trả lời còn ngắn (${wordCount} từ). Bạn mới nêu ý chính nhưng thiếu phần mở rộng lý do và chi tiết minh họa.`;
-        fcImprovements.push('Thêm liên từ giải thích (because, for instance) để kéo dài lên 25–45 từ');
-      } else if (wordCount < 28) {
-        fc = 5.5 + (discourseCount >= 1 ? 0.5 : 0);
-        fcFeedback = `Độ dài khá (${wordCount} từ, ~${wpm} từ/phút). Ý tưởng có triển khai cơ bản.`;
-        fcStrengths.push('Độ dài câu trả lời đạt ngưỡng giao tiếp cơ bản');
-        fcImprovements.push('Bổ sung từ nối tự nhiên (actually, to be honest) để tăng độ mạch lạc');
+        fc = 5.0;
+        fcFeedback = `Câu trả lời hơi ngắn (${wordCount} từ). Ý chính rõ nhưng cần thêm 1 câu giải thích để lên Band 6.0+.`;
+        fcImprovements.push('Thêm 1 câu giải thích ngắn (Mainly because... / For example...)');
+      } else if (wordCount < 26) {
+        fc = 6.0 + (discourseCount >= 1 ? 0.5 : 0);
+        fcFeedback = `Độ dài vừa phải (${wordCount} từ), trả lời thẳng ý và dễ hiểu (mức Band ${fc}).`;
+        fcStrengths.push(`Độ dài hợp lý (${wordCount} từ)`);
+      } else if (wordCount < 42) {
+        fc = 6.5 + (discourseCount >= 1 ? 0.5 : 0);
+        fcFeedback = `Độ dài chuẩn Part 1 (${wordCount} từ), mạch nói tự nhiên và có liên kết ý.`;
+        fcStrengths.push(`Đạt chuẩn độ dài Part 1 (${wordCount} từ)`, 'Mạch ý rõ ràng, dễ theo dõi');
       } else {
-        fc = (wpm >= 100 && wpm <= 155) ? (6.5 + (discourseCount >= 2 ? 0.5 : 0)) : 6.0;
-        fcFeedback = `Độ dài tốt (${wordCount} từ, nhịp độ ~${wpm} từ/phút), phát triển ý đầy đủ và mạch lạc.`;
-        fcStrengths.push(`Độ dài đạt chuẩn Part 1 (${wordCount} từ)`, `Có sử dụng từ nối liên kết ý`);
+        fc = clampIeltsBand(7.0 + (discourseCount >= 2 ? 0.5 : 0), 6.0, 7.5);
+        fcFeedback = `Trả lời đầy đặn (${wordCount} từ), phát triển ý mượt và tự nhiên (Band ${fc}).`;
+        fcStrengths.push(`Phát triển ý tốt (${wordCount} từ)`, 'Có liên từ nối ý tự nhiên');
       }
     } else if (part === '2') {
-      if (wordCount < 30) {
-        fc = 3.0;
-        fcFeedback = `Bài nói quá ngắn (${wordCount} từ) so với yêu cầu độc thoại 1.5–2 phút của Part 2 (cần 130–200 từ).`;
-        fcImprovements.push('Cần triển khai đầy đủ cả 4 gợi ý trong Cue Card');
-      } else if (wordCount < 65) {
+      if (wordCount < 35) {
         fc = 4.0;
-        fcFeedback = `Bài nói mới đạt ${wordCount} từ, dừng quá sớm trước mốc 1 phút của Part 2.`;
-        fcImprovements.push('Bổ sung bối cảnh, diễn biến câu chuyện và cảm nhận cá nhân');
-      } else if (wordCount < 120) {
-        fc = 5.0 + (discourseCount >= 2 ? 0.5 : 0);
-        fcFeedback = `Bài nói đạt ${wordCount} từ. Đã nêu được các ý chính nhưng cần mở rộng thêm chi tiết để lấp đầy 2 phút.`;
-        fcStrengths.push('Có cấu trúc triển khai ý theo Cue Card');
+        fcFeedback = `Bài nói quá ngắn (${wordCount} từ) so với lượt độc thoại 1.5–2 phút của Part 2 (cần ~110–180 từ).`;
+        fcImprovements.push('Kể đủ 4 mốc: Là gì -> Gặp khi nào -> Điểm thích nhất -> Cảm nhận');
+      } else if (wordCount < 70) {
+        fc = 5.0;
+        fcFeedback = `Bài nói mới đạt ${wordCount} từ, còn hơi ngắn cho Part 2. Hãy kể thêm chi tiết bối cảnh.`;
+        fcImprovements.push('Thêm 2–3 câu kể chuyện cụ thể để kéo dài lên Band 6.0–7.0');
+      } else if (wordCount < 110) {
+        fc = 6.0 + (discourseCount >= 2 ? 0.5 : 0);
+        fcFeedback = `Bài nói đạt ${wordCount} từ, đủ cấu trúc cơ bản. Mở rộng thêm ví dụ/cảm xúc sẽ chắc Band 7.0.`;
+        fcStrengths.push('Triển khai được mạch chuyện cơ bản');
+      } else if (wordCount < 150) {
+        fc = 6.5 + (discourseCount >= 2 ? 0.5 : 0);
+        fcFeedback = `Bài độc thoại tốt (${wordCount} từ), kể mạch lạc và đủ ý chính.`;
+        fcStrengths.push(`Độ dài tốt cho Part 2 (${wordCount} từ)`);
       } else {
-        fc = (wpm >= 105 && wpm <= 155) ? (6.5 + (discourseCount >= 3 ? 0.5 : 0)) : 6.0;
-        fcFeedback = `Bài độc thoại đầy đặn (${wordCount} từ), mạch nói liên tục và phân bổ ý rõ ràng.`;
-        fcStrengths.push(`Độ dài bài nói tốt (${wordCount} từ)`);
+        fc = clampIeltsBand(7.0 + (discourseCount >= 3 ? 0.5 : 0), 6.5, 7.5);
+        fcFeedback = `Bài nói đầy đặn (${wordCount} từ), giữ mạch liên tục và tự nhiên (Band ${fc}).`;
+        fcStrengths.push(`Lượt nói dài và mạch lạc (${wordCount} từ)`);
       }
     } else {
       if (wordCount < 15) {
-        fc = 3.5;
-        fcFeedback = `Câu trả lời Part 3 quá sơ sài (${wordCount} từ), chưa thể hiện được lập luận phân tích.`;
-        fcImprovements.push('Part 3 cần tối thiểu 35–60 từ: Nêu luận điểm + Phân tích nguyên nhân/hệ quả + Ví dụ xã hội');
-      } else if (wordCount < 30) {
-        fc = 4.5 + (discourseCount >= 1 ? 0.5 : 0);
-        fcFeedback = `Độ dài ${wordCount} từ còn ngắn cho câu hỏi thảo luận học thuật Part 3.`;
-        fcImprovements.push('Mở rộng góc nhìn khách quan thay vì chỉ nêu ý kiến ngắn');
+        fc = 4.0;
+        fcFeedback = `Câu trả lời Part 3 còn quá ngắn (${wordCount} từ). Nên nói ~35–60 từ.`;
+        fcImprovements.push('Nêu quan điểm + 1 lý do + 1 ví dụ thực tế');
+      } else if (wordCount < 28) {
+        fc = 5.0 + (discourseCount >= 1 ? 0.5 : 0);
+        fcFeedback = `Độ dài ${wordCount} từ tạm ổn nhưng cần thêm 1 câu giải thích hoặc ví dụ để lên Band 6.5+.`;
+        fcImprovements.push('Thêm ví dụ quen thuộc ở Việt Nam để tăng chiều sâu');
+      } else if (wordCount < 48) {
+        fc = 6.0 + (discourseCount >= 1 ? 0.5 : 0);
+        fcFeedback = `Trả lời đúng trọng tâm Part 3 (${wordCount} từ), lập luận rõ ràng.`;
+        fcStrengths.push('Có quan điểm và giải thích rõ');
       } else {
-        fc = 6.0 + (discourseCount >= 2 ? 0.5 : 0) + (wordCount >= 50 ? 0.5 : 0);
-        fcFeedback = `Lập luận có chiều sâu (${wordCount} từ), liên kết các luận điểm tương đối chặt chẽ.`;
-        fcStrengths.push('Phát triển lập luận phù hợp với Part 3');
+        fc = clampIeltsBand(6.5 + (discourseCount >= 2 ? 0.5 : 0) + (wordCount >= 60 ? 0.5 : 0), 6.0, 7.5);
+        fcFeedback = `Lập luận chắc chắn (${wordCount} từ), liên kết nguyên nhân — ví dụ tự nhiên.`;
+        fcStrengths.push('Phát triển lập luận tốt cho Part 3');
       }
     }
 
     if (isOffTopic) {
-      fc = Math.min(fc, 3.5);
-      fcFeedback = `⚠️ Cảnh báo lạc đề: Câu trả lời chưa chứa từ khóa liên quan trực tiếp tới câu hỏi "${(item && item.questionText) || ''}". ` + fcFeedback;
-      fcImprovements.unshift('Đọc kỹ từ khóa đề bài và trả lời thẳng vào trọng tâm câu hỏi');
+      fc = Math.min(fc, 4.0);
+      fcFeedback = `⚠️ Có dấu hiệu lạc đề: câu trả lời chưa bám sát từ khóa câu hỏi "${(item && item.questionText) || ''}". ` + fcFeedback;
+      fcImprovements.unshift('Trả lời trực tiếp vào từ khóa chính của câu hỏi');
     }
 
-    // 2. Lexical Resource (LR) - Natural, clear spoken English without forcing rare collocations
+    // 2. Lexical Resource (LR) — Calibrated Band 4.0–7.5 (no forced collocations)
     const uniqueWordsSet = new Set(cleanWords);
     const ttr = wordCount > 0 ? uniqueWordsSet.size / wordCount : 0;
     const expressiveWords = Array.from(uniqueWordsSet).filter(w => w.length >= 6 && !stopWords.has(w));
     const basicRepeats = (text.match(/\b(good|bad|very|nice|big|small|thing|things|stuff)\b/gi) || []).length;
 
-    let lr = 4.5;
+    let lr = 5.0;
     if (wordCount < 10) {
-      lr = 3.5;
+      lr = 4.0;
     } else if (wordCount < 18) {
       lr = 5.0 + (expressiveWords.length >= 2 ? 0.5 : 0);
-    } else if (wordCount < 32) {
-      lr = 5.5 + (expressiveWords.length >= 3 ? 0.5 : 0) + (discourseCount >= 1 ? 0.5 : 0);
+    } else if (wordCount < 30) {
+      lr = 6.0 + (expressiveWords.length >= 3 ? 0.5 : 0);
+    } else if (wordCount < 50) {
+      lr = 6.5 + (expressiveWords.length >= 5 ? 0.5 : 0) + (expressiveWords.length >= 8 && ttr >= 0.52 ? 0.5 : 0);
     } else {
-      lr = 6.0 + (expressiveWords.length >= 4 ? 0.5 : 0) + (ttr >= 0.55 ? 0.5 : 0) + (discourseCount >= 2 ? 0.5 : 0);
+      lr = 6.5 + (expressiveWords.length >= 5 ? 0.5 : 0) + (expressiveWords.length >= 9 && ttr >= 0.45 ? 0.5 : 0);
     }
-    if (basicRepeats >= 6) lr = Math.max(4.5, lr - 0.5);
-    lr = Math.min(8.0, lr);
+    if (basicRepeats >= 6) lr = Math.max(5.0, lr - 0.5);
+    lr = clampIeltsBand(lr, 4.0, 7.5);
 
     // Optional natural everyday upgrades (easy to speak, never forced academic C2 jargon)
     const suggestedUpgrades = [];
@@ -1412,13 +1466,13 @@ Please provide the rigorous evaluation and JSON response.`;
       );
     }
 
-    // 3. Grammatical Range & Accuracy (GRA)
+    // 3. Grammatical Range & Accuracy (GRA) — Band 4.0–7.5
     const clauses = (text.match(/\b(because|although|though|even if|which|that|when|while|whereas|since|if|as soon as|in order that)\b/gi) || []).length;
-    let gra = 4.0;
-    if (wordCount < 10) gra = 3.5;
-    else if (wordCount < 18) gra = 4.5 + (clauses >= 1 ? 0.5 : 0);
-    else if (wordCount < 32) gra = 5.0 + (clauses >= 1 ? 0.5 : 0) + (clauses >= 2 ? 0.5 : 0);
-    else gra = 5.5 + (clauses >= 2 ? 0.5 : 0) + (clauses >= 4 ? 1.0 : 0);
+    let gra = 5.0;
+    if (wordCount < 10) gra = 4.0;
+    else if (wordCount < 19) gra = 5.0 + (clauses >= 1 ? 0.5 : 0);
+    else if (wordCount < 35) gra = 6.0 + (clauses >= 1 ? 0.5 : 0) + (clauses >= 2 ? 0.5 : 0);
+    else gra = 6.5 + (clauses >= 2 ? 0.5 : 0) + (clauses >= 4 ? 0.5 : 0);
 
     // Advanced Grammar Error Detection
     const errors = [];
@@ -1476,43 +1530,36 @@ Please provide the rigorous evaluation and JSON response.`;
       });
     }
 
-    if (errors.length >= 1) gra = Math.max(3.5, gra - 0.5 * Math.min(2, errors.length));
+    if (errors.length >= 1) gra = Math.max(4.0, gra - 0.5 * Math.min(2, errors.length));
+    gra = clampIeltsBand(gra, 4.0, 7.5);
 
-    // 4. Pronunciation & Delivery (PR) - handle both audio voice & typed text cleanly
+    // 4. Pronunciation & Delivery (PR) — Fair Band 4.0–7.5 for both voice & text
     const isTextOnly = !durationSec || durationSec <= 0 || state.preferTextTranscript || state.answerMode === 'text';
-    let pr = wordCount < 12 ? 4.0 : 5.5;
+    let pr = 6.0;
     if (isTextOnly) {
-      pr = wordCount < 12 ? 4.5 : Math.min(7.5, Math.round(((fc + lr + gra) / 3) * 2) / 2);
-    } else if (wordCount >= 20 && wpm >= 100 && wpm <= 150) {
-      pr = 6.5;
-    } else if (wordCount >= 12 && (wpm < 80 || wpm > 180)) {
-      pr = 5.0;
+      pr = clampIeltsBand((fc + lr + gra) / 3, 4.0, 7.5);
+    } else if (wordCount < 12) {
+      pr = 4.0;
+    } else {
+      pr = clampIeltsBand(fc >= 6.5 ? 6.5 : 6.0, 5.0, 7.5);
+      if (wpm >= 85 && wpm <= 155 && wordCount >= 25) {
+        pr = clampIeltsBand(Math.max(pr, (fc + lr) / 2), 5.5, 7.5);
+      }
     }
 
-    // Strict IDP/BC Overall Band Ceilings
+    // Consistent Band 4.0–7.5 Overall Calibration
     let rawOverall = (fc + lr + gra + pr) / 4;
     if (isOffTopic) rawOverall = Math.min(rawOverall, 4.0);
-    if (part === '1' && wordCount < 15) rawOverall = Math.min(rawOverall, 4.0);
-    else if (part === '1' && wordCount < 25) rawOverall = Math.min(rawOverall, 5.5);
-    if (part === '2' && wordCount < 25) rawOverall = Math.min(rawOverall, 3.5);
-    else if (part === '2' && wordCount < 50) rawOverall = Math.min(rawOverall, 4.0);
-    else if (part === '2' && wordCount < 100) rawOverall = Math.min(rawOverall, 5.0);
-    if (part === '3' && wordCount < 20) rawOverall = Math.min(rawOverall, 4.0);
-    else if (part === '3' && wordCount < 35) rawOverall = Math.min(rawOverall, 5.5);
-    const overallBand = Math.round(rawOverall * 2) / 2;
+    if (part === '1' && wordCount < 12) rawOverall = Math.min(rawOverall, 4.5);
+    else if (part === '1' && wordCount < 20) rawOverall = Math.min(rawOverall, 5.5);
+    if (part === '2' && wordCount < 35) rawOverall = Math.min(rawOverall, 4.0);
+    else if (part === '2' && wordCount < 70) rawOverall = Math.min(rawOverall, 5.0);
+    else if (part === '2' && wordCount < 110) rawOverall = Math.min(rawOverall, 6.0);
+    if (part === '3' && wordCount < 15) rawOverall = Math.min(rawOverall, 4.5);
+    else if (part === '3' && wordCount < 28) rawOverall = Math.min(rawOverall, 5.5);
+    const overallBand = clampIeltsBand(rawOverall, 4.0, 7.5);
 
-    // Natural spoken Band 7.5 rewrite preserving candidate's ideas (no stiff jargon)
-    let upgradedAnswer = '';
-    const safeTopic = (item.topicTitle || 'this topic').toLowerCase();
-    const cleanQ = (item.questionText || '').replace(/\?$/, '');
-
-    if (part === '2') {
-      upgradedAnswer = `Honestly, when it comes to ${safeTopic}, the first thing that comes to mind is ${text.slice(0, 80)}... What made it really meaningful to me was not just what happened, but also how much I learned from it. Looking back, that experience genuinely helped me become more confident and practical in daily life.`;
-    } else if (part === '3') {
-      upgradedAnswer = `Honestly, regarding whether ${cleanQ.toLowerCase()}, I think it really depends on the situation. On the one hand, ${text.slice(0, 60)}... On the other hand, in everyday life in Vietnam, practical benefits and balance matter most. So overall, taking a realistic and flexible approach usually works best.`;
-    } else {
-      upgradedAnswer = `To be honest, about ${cleanQ.toLowerCase()}, I'd say ${text.slice(0, 50).toLowerCase()}... Mainly because it fits my daily routine well and keeps things simple. For example, I try to stick to practical habits that actually work for me.`;
-    }
+    const upgradedAnswer = buildCalibratedRewrite(item, text);
 
     return {
       overallBand: overallBand,
@@ -2034,8 +2081,8 @@ Please provide the rigorous evaluation and JSON response.`;
         <div class="pv-card p-4 space-y-2 bg-gradient-to-br from-indigo-50/80 via-white to-purple-50/60 border border-indigo-200/90 shadow-sm">
           <div class="flex items-center justify-between gap-2 border-b border-indigo-100 pb-2.5">
             <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-              <span>✨ Bản Gợi Ý Nói Tự Nhiên (Band 7.5+)</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold border border-indigo-200">100% Giữ Ý Gốc</span>
+              <span>✨ Bản Gợi Ý Nói Tự Nhiên (Band 6.5–7.5)</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold border border-indigo-200">Chuẩn Mục Tiêu 6–7.5</span>
             </span>
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="SpeakingEngine.copyText('${upg.replace(/'/g, "\\'")}')" class="ni-nav-btn text-[11px] py-1 px-2.5 flex items-center gap-1 cursor-pointer hover:bg-indigo-50" title="Sao chép bài mẫu">
@@ -2855,7 +2902,7 @@ Respond ONLY with a valid JSON object matching this schema:
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-xs font-bold text-[#475569] mr-1">Mục tiêu Band:</span>
-            ${['6.0', '6.5', '7.5', '8.0'].map(b => `
+            ${['6.0', '6.5', '7.0', '7.5'].map(b => `
               <button type="button" onclick="SpeakingEngine.setIdeaBand('${b}')"
                 class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${state.ideaBand === b ? 'bg-amber-500 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'}">
                 ${b}

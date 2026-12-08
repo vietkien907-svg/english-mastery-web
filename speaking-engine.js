@@ -42,6 +42,14 @@
     answerMode: 'voice',
     preferTextTranscript: false,
     mediaRecorder: null,
+    pcmStream: null,
+    pcmContext: null,
+    pcmSource: null,
+    pcmProcessor: null,
+    pcmGain: null,
+    pcmChunks: [],
+    pcmSampleRate: 16000,
+    usingPcmWav: false,
     audioChunks: [],
     audioBlob: null,
     audioUrl: null,
@@ -391,42 +399,158 @@
     }
   }
 
-  // Audio Recording System
+  function downsampleAndEncodeWav16k(chunks, inputRate) {
+    const total = chunks.reduce((acc, c) => acc + c.length, 0);
+    if (!total) return null;
+    const mono = new Float32Array(total);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      mono.set(chunks[i], offset);
+      offset += chunks[i].length;
+    }
+
+    const targetRate = 16000;
+    let samples = mono;
+    let outRate = inputRate || targetRate;
+    if (inputRate && inputRate > targetRate + 100) {
+      const ratio = inputRate / targetRate;
+      const newLen = Math.max(1, Math.floor(mono.length / ratio));
+      samples = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(mono.length, Math.floor((i + 1) * ratio));
+        let sum = 0;
+        let cnt = 0;
+        for (let j = start; j < end; j++) { sum += mono[j]; cnt++; }
+        samples[i] = cnt ? (sum / cnt) : mono[start];
+      }
+      outRate = targetRate;
+    }
+
+    const dataLen = samples.length * 2;
+    const buf = new ArrayBuffer(44 + dataLen);
+    const v = new DataView(buf);
+    const ws = (pos, str) => { for (let i = 0; i < str.length; i++) v.setUint8(pos + i, str.charCodeAt(i)); };
+    ws(0, 'RIFF');
+    v.setUint32(4, 36 + dataLen, true);
+    ws(8, 'WAVE');
+    ws(12, 'fmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); // PCM
+    v.setUint16(22, 1, true); // Mono
+    v.setUint32(24, outRate, true);
+    v.setUint32(28, outRate * 2, true);
+    v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true);
+    ws(36, 'data');
+    v.setUint32(40, dataLen, true);
+    let p = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      v.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      p += 2;
+    }
+    return new Blob([v], { type: 'audio/wav' });
+  }
+
+  function cleanupPcmNodes() {
+    try { if (state.pcmProcessor) { state.pcmProcessor.onaudioprocess = null; state.pcmProcessor.disconnect(); } } catch (e) {}
+    try { if (state.pcmSource) state.pcmSource.disconnect(); } catch (e) {}
+    try { if (state.pcmGain) state.pcmGain.disconnect(); } catch (e) {}
+    try { if (state.pcmStream) state.pcmStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { if (state.pcmContext && state.pcmContext.state !== 'closed') state.pcmContext.close(); } catch (e) {}
+    state.pcmProcessor = null;
+    state.pcmSource = null;
+    state.pcmGain = null;
+    state.pcmStream = null;
+    state.pcmContext = null;
+    const meter = document.getElementById('spMicLevelFill');
+    if (meter) meter.style.width = '0%';
+  }
+
+  // Cross-Browser Audio Recording System (Web Audio 16kHz PCM WAV primary for 100% iOS/Whisper reliability)
   async function startRecording() {
     if (state.isRecording) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
       state.audioChunks = [];
-      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
-      const mimeType = (typeof MediaRecorder.isTypeSupported === 'function')
-        ? (candidates.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '')
-        : '';
-
-      state.mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-
-      state.mediaRecorder.ondataavailable = function (e) {
-        if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
-      };
-
-      state.mediaRecorder.onstop = function () {
-        stream.getTracks().forEach(t => t.stop());
-        const chunkType = state.audioChunks[0] && state.audioChunks[0].type ? state.audioChunks[0].type : '';
-        const recType = (state.mediaRecorder && state.mediaRecorder.mimeType) ? state.mediaRecorder.mimeType : '';
-        const isApple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent || '') && !window.MSStream;
-        const blobType = chunkType || recType || mimeType || (isApple ? 'audio/mp4' : 'audio/webm');
-        state.audioBlob = new Blob(state.audioChunks, { type: blobType });
-        if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
-        state.audioUrl = URL.createObjectURL(state.audioBlob);
-        renderAudioPlayback();
-      };
+      state.pcmChunks = [];
+      state.pcmStream = stream;
+      state.usingPcmWav = false;
 
       const isAppleInit = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent || '') && !window.MSStream;
-      if (!isAppleInit && (!mimeType || mimeType.includes('webm'))) {
-        state.mediaRecorder.start(250);
-      } else {
-        // iOS Safari MP4/AAC corrupts moov atoms when timesliced; record single clean container
-        state.mediaRecorder.start();
+      const AC = window.AudioContext || window.webkitAudioContext;
+
+      if (AC) {
+        try {
+          const ctx = new AC();
+          if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+            await ctx.resume();
+          }
+          state.pcmContext = ctx;
+          state.pcmSampleRate = ctx.sampleRate || 44100;
+          const src = ctx.createMediaStreamSource(stream);
+          const proc = ctx.createScriptProcessor(4096, 1, 1);
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+
+          proc.onaudioprocess = function (e) {
+            if (!state.isRecording) return;
+            const input = e.inputBuffer.getChannelData(0);
+            state.pcmChunks.push(new Float32Array(input));
+            // Update live Mic level bar
+            let peak = 0;
+            for (let i = 0; i < input.length; i += 32) {
+              const v = Math.abs(input[i]);
+              if (v > peak) peak = v;
+            }
+            const pct = Math.min(100, Math.round(peak * 260));
+            const meter = document.getElementById('spMicLevelFill');
+            if (meter) meter.style.width = Math.max(4, pct) + '%';
+          };
+
+          src.connect(proc);
+          proc.connect(gain);
+          gain.connect(ctx.destination);
+          state.pcmSource = src;
+          state.pcmProcessor = proc;
+          state.pcmGain = gain;
+          state.usingPcmWav = true;
+        } catch (pcmErr) {
+          console.warn('WebAudio PCM init fell back to MediaRecorder:', pcmErr);
+          cleanupPcmNodes();
+          state.pcmStream = stream;
+        }
       }
+
+      if (!state.usingPcmWav) {
+        const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+        const mimeType = (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function')
+          ? (candidates.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '')
+          : '';
+        state.mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        state.mediaRecorder.ondataavailable = function (e) {
+          if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
+        };
+        state.mediaRecorder.onstop = function () {
+          stream.getTracks().forEach(t => t.stop());
+          const chunkType = state.audioChunks[0] && state.audioChunks[0].type ? state.audioChunks[0].type : '';
+          const recType = (state.mediaRecorder && state.mediaRecorder.mimeType) ? state.mediaRecorder.mimeType : '';
+          const blobType = chunkType || recType || mimeType || (isAppleInit ? 'audio/mp4' : 'audio/webm');
+          state.audioBlob = new Blob(state.audioChunks, { type: blobType });
+          if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+          state.audioUrl = URL.createObjectURL(state.audioBlob);
+          renderAudioPlayback();
+        };
+        if (!isAppleInit && (!mimeType || mimeType.includes('webm'))) {
+          state.mediaRecorder.start(250);
+        } else {
+          state.mediaRecorder.start();
+        }
+      }
+
       state.isRecording = true;
       state.answerMode = 'voice';
       state.preferTextTranscript = false;
@@ -450,7 +574,7 @@
         const s = String(state.speakingDurationSec % 60).padStart(2, '0');
         const timerEl = document.getElementById('spRecTimer');
         if (timerEl) timerEl.textContent = `${m}:${s}`;
-        
+
         const limit = state.currentPart === '2' ? 130 : 90;
         if (state.speakingDurationSec >= limit) {
           stopRecording();
@@ -459,6 +583,7 @@
 
     } catch (err) {
       console.error('Microphone error:', err);
+      cleanupPcmNodes();
       alert('Không thể truy cập Microphone của bạn. Vui lòng cho phép quyền truy cập Micro trên trình duyệt để ghi âm luyện nói.');
     }
   }
@@ -470,7 +595,16 @@
       clearInterval(state.recordingTimerInterval);
       state.recordingTimerInterval = null;
     }
-    if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+    if (state.usingPcmWav) {
+      const wavBlob = downsampleAndEncodeWav16k(state.pcmChunks, state.pcmSampleRate);
+      cleanupPcmNodes();
+      if (wavBlob) {
+        state.audioBlob = wavBlob;
+        if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+        state.audioUrl = URL.createObjectURL(wavBlob);
+        renderAudioPlayback();
+      }
+    } else if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
       state.mediaRecorder.stop();
     }
     stopLiveRecognition();
@@ -895,17 +1029,22 @@
     const bType = String((audioBlob && audioBlob.type) || '').toLowerCase();
     const isApple = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent || '') && !window.MSStream;
     let primaryExt = 'webm';
-    if (bType.includes('mp4') || bType.includes('m4a') || bType.includes('aac')) primaryExt = 'mp4';
+    if (bType.includes('wav')) primaryExt = 'wav';
+    else if (bType.includes('mp4') || bType.includes('m4a') || bType.includes('aac')) primaryExt = 'mp4';
     else if (bType.includes('ogg')) primaryExt = 'ogg';
-    else if (bType.includes('wav')) primaryExt = 'wav';
     else if (bType.includes('mpeg') || bType.includes('mp3')) primaryExt = 'mp3';
     else if (isApple) primaryExt = 'mp4';
 
-    const attempts = [
-      { model: 'whisper-large-v3-turbo', ext: primaryExt },
-      { model: 'whisper-large-v3', ext: primaryExt },
-      { model: 'whisper-large-v3-turbo', ext: primaryExt === 'mp4' ? 'm4a' : 'mp4' }
-    ];
+    const attempts = primaryExt === 'wav'
+      ? [
+          { model: 'whisper-large-v3-turbo', ext: 'wav' },
+          { model: 'whisper-large-v3', ext: 'wav' }
+        ]
+      : [
+          { model: 'whisper-large-v3-turbo', ext: primaryExt },
+          { model: 'whisper-large-v3', ext: primaryExt },
+          { model: 'whisper-large-v3-turbo', ext: primaryExt === 'mp4' ? 'm4a' : 'mp4' }
+        ];
 
     let lastErr = '';
     for (const att of attempts) {
@@ -938,11 +1077,17 @@
     return { text: '', error: lastErr || 'Whisper không phản hồi' };
   }
 
+  function setScoringStep(msg) {
+    const stepEl = document.getElementById('spScoringStepText');
+    if (stepEl && msg) stepEl.textContent = msg;
+  }
+
   // Groq Cloud Evaluation Flow
   async function evaluateViaGroq(apiKey, item, audioBlob, fallbackTranscript) {
     let transcriptText = String(fallbackTranscript || '').trim();
     let whisperErr = '';
     if (audioBlob && audioBlob.size > 0) {
+      setScoringStep('1/2 · Đang chuyển giọng nói sang chữ (Whisper AI)...');
       const wr = await transcribeAudioViaGroq(apiKey, audioBlob);
       if (wr.text) {
         transcriptText = wr.text;
@@ -973,6 +1118,8 @@
       invalidErr.isInvalidTranscript = true;
       throw invalidErr;
     }
+
+    setScoringStep('2/2 · Đang chấm 4 tiêu chí IELTS & tạo gợi ý sửa...');
 
     const sysPrompt = `You are a Senior Official IELTS Speaking Examiner accredited by the British Council and IDP, and an elite native English pronunciation coach.
 
@@ -1650,19 +1797,22 @@ Please provide the rigorous evaluation and JSON response.`;
     const statusText = document.getElementById('spRecordingStatus');
     const timerEl = document.getElementById('spRecTimer');
     const liveBox = document.getElementById('spLiveTranscriptBox');
-    
+    const meterWrap = document.getElementById('spMicMeterWrap');
+
     if (!btn) return;
 
     if (isRecording) {
       btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-white fill-white" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/></svg>`;
       btn.className = 'rec-btn recording w-20 h-20 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg shadow-rose-600/40 transition transform hover:scale-105 cursor-pointer';
-      if (statusText) statusText.innerHTML = '<span class="text-rose-600 font-bold flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span> Đang ghi âm... Nhấn nút vuông để dừng</span>';
+      if (statusText) statusText.innerHTML = '<span class="text-rose-600 font-bold flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span> Đang thu âm... Nhấn nút vuông để dừng</span>';
       if (timerEl) timerEl.classList.remove('text-slate-400');
+      if (meterWrap) meterWrap.classList.remove('hidden');
       if (liveBox) liveBox.classList.remove('hidden');
     } else {
       btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white fill-none stroke-current stroke-2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
       btn.className = 'rec-btn w-20 h-20 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-600/40 transition transform hover:scale-105 cursor-pointer';
       if (statusText) statusText.innerHTML = '<span class="text-slate-600 font-medium">Bấm micro để bắt đầu ghi âm câu trả lời</span>';
+      if (meterWrap) meterWrap.classList.add('hidden');
     }
     if (window.lucide) window.lucide.createIcons();
   }
@@ -3092,6 +3242,8 @@ Respond ONLY with a valid JSON object matching this schema:
 
   function discardRecording() {
     stopRecording();
+    cleanupPcmNodes();
+    state.pcmChunks = [];
     state.audioChunks = [];
     state.audioBlob = null;
     state.audioUrl = null;

@@ -123,10 +123,11 @@
   function getEmbeddedFallbackForecast() {
     return {
       id: 'speakout_b1plus_personal',
-      name: 'Speakout B1+ Cá Nhân Hóa (Unit 1–8 · Band 7.5)',
-      range: 'Toàn Bộ Unit 1–8 (Cá Nhân Hóa)',
+      name: 'Lead-in + Unit 1–8 Cá Nhân Hóa (Dễ Nói Band 7.5)',
+      range: 'Lead-in + 8 Units · Band 7.5',
       p1: [
-        { t: 'Unit 1: Me & Mine', q: ["What’s the best present you have ever received?", 'What is an object that tells people something about you?', 'Do you think of yourself as a minimalist or a maximalist?', 'How much time do you spend looking at a screen every day?'] },
+        { t: 'Lead-in: Study, Work & Learning English', q: ['Do you work or are you a student?', 'What is your major, and why did you choose it?', 'Do you enjoy learning English? Why or why not?', 'What part of learning English do you find most difficult?'] },
+        { t: 'Unit 1: Me & Mine', q: ['What’s the best present you’ve ever received?', 'Are you good at choosing gifts for other people?', 'Do you think it’s important to celebrate birthdays or special days with gifts?', 'Which things in your home are most important to you?'] },
         { t: 'Unit 2: Behaviour', q: ['Are there any bad habits you would like to change?', 'Is there a habit you would like to take up?', 'Do you find it difficult to say ‘no’ when someone asks you for something?', 'What kinds of things really annoy you?'] },
         { t: 'Unit 3: Working Life', q: ['Do you prefer working or studying from home or in an office/university?', 'What are some examples of gig work in your city?', 'Do you see yourself as an introvert or an extrovert?', 'Do you prefer having one main career or doing different types of jobs?'] },
         { t: 'Unit 4: Fact Or Fiction?', q: ['Do you prefer telling the whole truth or a ‘white lie’ in uncomfortable situations?', 'Do you enjoy watching films or documentaries based on true stories?', 'Where do you usually get your daily news from?', 'How can people avoid spreading fake news on social media?'] },
@@ -150,16 +151,16 @@
 
   // Helper: Get Forecast Data safely
   function getForecast() {
-    if (state.currentSource === 'speakout') {
-      const speakoutData = window.SPEAKOUT_SPEAKING_DATA;
-      if (speakoutData && Array.isArray(speakoutData.units) && speakoutData.units.length > 0) {
-        const units = speakoutData.units;
-        const p1 = units.map((u, i) => ({
-          t: u.title,
-          q: Array.isArray(u.p1) ? u.p1 : [],
-          unitData: u
-        }));
-        const p2 = units.map((u, i) => {
+    const buildSpeakoutForecast = (speakoutData) => {
+      const units = speakoutData.units;
+      const p1 = units.map((u) => ({
+        t: u.title,
+        q: Array.isArray(u.p1) ? u.p1 : [],
+        unitData: u
+      }));
+      const p2 = units
+        .filter(u => (Array.isArray(u.cueCards) && u.cueCards.length > 0) || (Array.isArray(u.p3) && u.p3.length > 0))
+        .map((u, i) => {
           const uId = u.id || ('u' + (i + 1));
           const activeCueIndex = (state.selectedCueCardIndex && state.selectedCueCardIndex[uId]) || 0;
           const curCue = (u.cueCards && u.cueCards[activeCueIndex]) || (u.cueCards && u.cueCards[0]) || { t: u.title, cue: [] };
@@ -177,13 +178,19 @@
             unitData: u
           };
         });
-        return {
-          id: speakoutData.id || 'speakout_b1plus_personal',
-          name: speakoutData.name || 'Speakout B1+ Cá Nhân Hóa (Unit 1–8)',
-          range: speakoutData.range || '8 Units · Band 7.5',
-          p1: p1,
-          p2: p2
-        };
+      return {
+        id: speakoutData.id || 'speakout_b1plus_personal',
+        name: speakoutData.name || 'Lead-in + Unit 1–8 Cá Nhân Hóa (Dễ Nói Band 7.5)',
+        range: speakoutData.range || 'Lead-in + 8 Units · Band 7.5',
+        p1: p1,
+        p2: p2
+      };
+    };
+
+    if (state.currentSource === 'speakout') {
+      const speakoutData = window.SPEAKOUT_SPEAKING_DATA;
+      if (speakoutData && Array.isArray(speakoutData.units) && speakoutData.units.length > 0) {
+        return buildSpeakoutForecast(speakoutData);
       }
     }
 
@@ -194,33 +201,7 @@
     }
 
     if (window.SPEAKOUT_SPEAKING_DATA && Array.isArray(window.SPEAKOUT_SPEAKING_DATA.units) && window.SPEAKOUT_SPEAKING_DATA.units.length > 0) {
-      const units = window.SPEAKOUT_SPEAKING_DATA.units;
-      const p1 = units.map((u, i) => ({ t: u.title, q: Array.isArray(u.p1) ? u.p1 : [], unitData: u }));
-      const p2 = units.map((u, i) => {
-        const uId = u.id || ('u' + (i + 1));
-        const activeCueIndex = (state.selectedCueCardIndex && state.selectedCueCardIndex[uId]) || 0;
-        const curCue = (u.cueCards && u.cueCards[activeCueIndex]) || (u.cueCards && u.cueCards[0]) || { t: u.title, cue: [] };
-        return {
-          t: u.title,
-          code: curCue.code || '',
-          label: curCue.label || '',
-          card: curCue.t || u.title,
-          cue: curCue.cue || [],
-          ex: curCue.ex || '',
-          sampleAnswer: curCue.sampleAnswer || '',
-          followUp: curCue.followUp || null,
-          q: Array.isArray(u.p3) ? u.p3 : [],
-          cueCards: u.cueCards || [],
-          unitData: u
-        };
-      });
-      return {
-        id: speakoutData.id || 'speakout_b1plus_personal',
-        name: speakoutData.name || 'Speakout B1+ Cá Nhân Hóa (Unit 1–8)',
-        range: speakoutData.range || '8 Units · Band 7.5',
-        p1: p1,
-        p2: p2
-      };
+      return buildSpeakoutForecast(window.SPEAKOUT_SPEAKING_DATA);
     }
 
     if (window.SP_FORECAST && Array.isArray(window.SP_FORECAST.p1) && window.SP_FORECAST.p1.length > 0) {
@@ -2418,6 +2399,78 @@ Please provide the rigorous evaluation and JSON response.`;
   }
 
 
+  function renderToolkitDrawer() {
+    const drawer = document.getElementById('spToolkitDrawer');
+    if (!drawer) return;
+    const tk = window.SPEAKING_TOOLKIT || (window.SPEAKOUT_SPEAKING_DATA && window.SPEAKOUT_SPEAKING_DATA.toolkit);
+    if (!tk || !Array.isArray(tk.sections)) {
+      drawer.classList.add('hidden');
+      return;
+    }
+    drawer.classList.remove('hidden');
+
+    const esc = (s) => String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const sectionsHtml = tk.sections.map((sec) => {
+      const itemsHtml = (sec.items || []).map(it => {
+        const cleanSay = String(it.text || '').replace(/^["“]|["”]$/g, '').replace(/\.\.\./g, '').trim();
+        return `
+          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-800 break-words">${esc(it.text)}</div>
+              ${it.example ? `<div class="text-[11px] text-slate-600 mt-0.5 break-words">${esc(it.example)}</div>` : ''}
+            </div>
+            <button type="button" data-speak="${esc(cleanSay)}" onclick="SpeakingEngine.speakText(this.getAttribute('data-speak'))" class="shrink-0 w-7 h-7 rounded-lg bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 flex items-center justify-center text-xs cursor-pointer" title="Nghe mẫu câu">🔊</button>
+          </div>
+        `;
+      }).join('');
+      return `
+        <div class="space-y-1.5">
+          <div class="text-xs font-extrabold text-indigo-800">${esc(sec.title)}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${itemsHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    const cols = Array.isArray(tk.collocations20) ? tk.collocations20 : [];
+    const colsHtml = cols.map((c, idx) => `
+      <div class="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex items-start justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-extrabold text-emerald-900 break-words">${idx + 1}. ${esc(c.phrase)} <span class="font-semibold text-[11px] text-emerald-700">(${esc(c.tag)})</span></div>
+          <div class="text-[11px] text-slate-700 mt-0.5 break-words">${esc(c.meaning)}</div>
+          ${c.example ? `<div class="text-[11px] italic text-slate-600 mt-0.5 break-words">${esc(c.example)}</div>` : ''}
+        </div>
+        <button type="button" data-speak="${esc(c.phrase)}" onclick="SpeakingEngine.speakText(this.getAttribute('data-speak'))" class="shrink-0 w-7 h-7 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center text-xs cursor-pointer" title="Nghe phát âm cụm từ">🔊</button>
+      </div>
+    `).join('');
+
+    drawer.innerHTML = `
+      <summary class="flex items-center justify-between cursor-pointer select-none list-none gap-2 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm shrink-0">💬</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs sm:text-sm font-extrabold text-[#221c2b] break-words">Khung Câu Dẫn Mở Miệng &amp; ${cols.length} Cụm Tự Nhiên (Band 7.5)</div>
+            <div class="text-[11px] text-[#5f5870] break-words">Bấm mở câu chào, câu dẫn Part 1–3, từ nối &amp; collocation (🔊 nghe phát âm)</div>
+          </div>
+        </div>
+        <span class="text-xs font-bold text-indigo-700 shrink-0 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">Mở / Đóng</span>
+      </summary>
+      <div class="mt-3 pt-3 border-t border-slate-200/80 space-y-4 max-h-[420px] overflow-y-auto overflow-x-hidden pr-1">
+        ${sectionsHtml}
+        ${colsHtml ? `
+          <div class="space-y-1.5 pt-2 border-t border-slate-200">
+            <div class="text-xs font-extrabold text-emerald-800">10. ${cols.length} Natural Collocations &amp; Idioms (Gắn theo Unit 1–8 &amp; Study4)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${colsHtml}</div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
   // Auto-rehydration logic
   function rehydrate(force) {
     try {
@@ -2427,6 +2480,7 @@ Please provide the rigorous evaluation and JSON response.`;
         renderTopicSelector();
         renderQuestionSelector();
         renderCurrentQuestionBoard();
+        renderToolkitDrawer();
         updateGroqIndicator();
       }
     } catch (e) {
@@ -2437,6 +2491,7 @@ Please provide the rigorous evaluation and JSON response.`;
   // Initialize
   function init() {
     updateGroqIndicator();
+    renderToolkitDrawer();
     setPart('1');
   }
 

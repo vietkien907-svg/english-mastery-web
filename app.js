@@ -1612,13 +1612,12 @@ function switchTab(tabId, isAutoBoot) {
     return;
   }
 
-  if (tabId === "cinema") tabId = "video";
-  if (tabId === "reading") tabId = "reader";
-  if (tabId === "film" || tabId === "phim" || tabId === "movie" || tabId === "movies") tabId = "cinema";
+  if (tabId === "cinema" || tabId === "video" || tabId === "reader") tabId = "reading";
+  if (tabId === "film" || tabId === "phim" || tabId === "movie" || tabId === "movies") tabId = "reading";
   appState.activeTab = tabId;
 
   // Sync nav buttons
-  ["today", "flashcard", "pictureguess", "listening", "cinema", "video", "review", "reader", "grammar", "profile", "conversation", "speaking", "translation", "readaloud", "games"].forEach(id => {
+  ["today", "flashcard", "pictureguess", "listening", "reading", "review", "reader", "grammar", "profile", "conversation", "speaking", "translation", "readaloud", "games"].forEach(id => {
     const sec = document.getElementById(`tab-${id}`);
     if (sec) sec.classList.toggle("hidden", id !== tabId);
 
@@ -1655,8 +1654,10 @@ function switchTab(tabId, isAutoBoot) {
     }
   } else if (tabId === "listening") {
     if (typeof initListeningModule === "function") initListeningModule();
-  } else if (tabId === "video") {
-    if (typeof renderVietnamTodaySelector === "function") renderVietnamTodaySelector();
+  } else if (tabId === "reading") {
+    if (window.ReadingHp3Engine && typeof window.ReadingHp3Engine.render === "function") {
+      window.ReadingHp3Engine.render();
+    }
   } else if (tabId === "review") {
     if (typeof renderU1To8MasterPlan === "function") renderU1To8MasterPlan();
     generateDailyQuiz();
@@ -4389,12 +4390,56 @@ function updateDailyMissionUI() {
     if (btnG) btnG.innerHTML = `<i data-lucide="edit-3" class="w-3.5 h-3.5"></i> <span>Làm bài tập Ngữ pháp Ngày ${curDay}</span>`;
   }
 
-  // 4b. Video VTV4 Task Card (guarded)
-  const cardVid = document.getElementById("taskCardVideo");
-  const bannerVid = document.getElementById("taskCardVideoBanner");
-  const badgeVid = document.getElementById("taskStatusBadgeVideo");
-  const btnVidText = document.getElementById("btnStartVideoText");
-  if (cardVid || badgeVid || bannerVid) {
+  // 4b. Reading HP3 Daily Deadline Card (2 exams/day, 18/12 - 31/12)
+  const cardRead = document.getElementById("taskCardReading");
+  const bannerRead = document.getElementById("taskCardReadingBanner");
+  const badgeRead = document.getElementById("taskStatusBadgeReading");
+  const titleRead = document.getElementById("taskTitleReading");
+  const descRead = document.getElementById("taskDescReading");
+  const pillsRead = document.getElementById("taskTodayReadingPills");
+  const btnReadText = document.getElementById("btnStartReadingText");
+  if (cardRead || badgeRead || bannerRead) {
+    const sched = (window.ReadingHp3Engine && typeof window.ReadingHp3Engine.getScheduleStatus === "function")
+      ? window.ReadingHp3Engine.getScheduleStatus()
+      : null;
+    const todayDone = sched ? sched.completedTodayCount : (curStatus.readingDone ? 2 : 0);
+    const todayTotal = sched ? sched.totalTodayCount : 2;
+    const isReadingDone = (sched && sched.completedTodayCount >= sched.totalTodayCount) || (curStatus.readingDone && todayDone >= 1);
+
+    if (sched && titleRead) {
+      titleRead.innerText = `Reading HP3 · Ngày ${sched.todayDateStr} (Đề ${sched.todayExams.map(e => e.code).join(' & ')})`;
+    }
+    if (sched && descRead) {
+      descRead.innerText = `Lộ trình Ngày ${sched.todayDayNum}/14 · Đã hoàn thành ${sched.totalExamsDone}/${sched.totalExams} đề${sched.avgScore ? ` (TB ${sched.avgScore}/10)` : ''}.`;
+    }
+    if (sched && pillsRead) {
+      pillsRead.innerHTML = sched.todayExams.map(te => `
+        <button type="button" onclick="ReadingHp3Engine.openExam(${te.id})"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${te.done ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'}">
+          ${te.done ? '✓' : '📝'} Đề ${te.code}${te.done ? ` (${te.score}/10)` : ''}
+        </button>
+      `).join('');
+    }
+    if (isReadingDone) {
+      if (cardRead) cardRead.className = "pv-card p-5 flex flex-col justify-between transition-all space-y-4 border-emerald-300 bg-emerald-50/20";
+      if (bannerRead) bannerRead.innerHTML = `<div class="p-2 rounded-xl bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-between border border-emerald-200 mb-2"><span>✓ ĐÃ XONG READING HÔM NAY</span><span>${todayDone}/${todayTotal}</span></div>`;
+      if (badgeRead) {
+        badgeRead.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200";
+        badgeRead.innerText = `✓ Xong ${todayDone}/${todayTotal} đề`;
+      }
+      if (btnReadText) btnReadText.innerText = "✓ Đã Xong (Xem / Làm thêm)";
+    } else {
+      if (cardRead) cardRead.className = "pv-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all space-y-4";
+      if (bannerRead) bannerRead.innerHTML = "";
+      if (badgeRead) {
+        badgeRead.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-semibold border border-amber-200";
+        badgeRead.innerText = `Hạn 23:59 · ${todayDone}/${todayTotal} đề`;
+      }
+      if (btnReadText) btnReadText.innerText = todayDone > 0 ? `Làm Tiếp Đề Còn Lại (${todayDone}/${todayTotal})` : "Làm Đề Reading Hôm Nay";
+    }
+  }
+  const _legacyCardVid = null;
+  if (_legacyCardVid) {
     if (curStatus.videoDone) {
       if (cardVid) cardVid.className = "pv-card p-5 flex flex-col justify-between transition-all space-y-4 border-emerald-300 bg-emerald-50/20";
       if (bannerVid) bannerVid.innerHTML = `<div class="p-2 rounded-xl bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-between border border-emerald-200 mb-2"><span>✓ ĐÃ XEM BẢN TIN HÔM NAY</span><span>100%</span></div>`;

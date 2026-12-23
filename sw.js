@@ -1,4 +1,4 @@
-const CACHE_NAME = 'english-mastery-v121.0';
+const CACHE_NAME = 'english-mastery-v122.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const ASSETS_TO_CACHE = [
   './international_news_videos.js',
   './bilingual_news_data.js',
   './reading_lexicon.js',
+  './reading_hp3_data.js',
+  './reading-hp3-engine.js',
   './conversation_data.js',
   './ocr-vocab-engine.js',
   './unit-review-engine.js',

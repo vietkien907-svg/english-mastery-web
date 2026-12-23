@@ -37,7 +37,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./style.css?v=121.0">
+  <link rel="stylesheet" href="./style.css?v=122.0">
   <script>
     // Immediate Theme Initialization (Zero flicker — Default: Warm Paper Eye-Care)
     (function() {
@@ -240,9 +240,9 @@
           <i data-lucide="image" class="w-4 h-4"></i>
           <span>Nhìn Hình</span>
         </button>
-        <button type="button" onclick="switchTab('video')" id="nav-btn-video" class="ni-tab-btn" title="Bản tin truyền hình Vietnam Today (VTV4)">
-          <i data-lucide="tv" class="w-4 h-4"></i>
-          <span>Vietnam Today</span>
+        <button type="button" onclick="switchTab('reading')" id="nav-btn-reading" class="ni-tab-btn" title="Bộ 28 Đề Thi Thử Tiếng Anh (HP3) — Phần Reading theo Deadline 14 ngày">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Đọc Hiểu (HP3)</span>
         </button>
         <button type="button" onclick="switchTab('translation')" id="nav-btn-translation" class="ni-tab-btn" title="Luyện dịch Việt–Anh đa nguồn & chấm bài viết">
           <i data-lucide="languages" class="w-4 h-4"></i>
@@ -419,25 +419,26 @@
           </div>
         </div>
 
-        <!-- Task 3: Vietnam Today VTV4 (Tin Tức Video) -->
-        <div id="taskCardVideo" class="pv-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all space-y-4">
+        <!-- Task 3: Reading HP3 (28 Đề Thi Thử — 2 Đề / Ngày) -->
+        <div id="taskCardReading" class="pv-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all space-y-4">
           <div>
-            <div id="taskCardVideoBanner"></div>
+            <div id="taskCardReadingBanner"></div>
             <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-rose-600 uppercase tracking-wider flex items-center gap-1.5">
-                <i data-lucide="tv" class="w-4 h-4"></i> Nhiệm vụ 2: Tin Tức VTV4
+              <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider flex items-center gap-1.5">
+                <i data-lucide="book-open" class="w-4 h-4"></i> Nhiệm vụ 2: Reading HP3
               </span>
-              <span id="taskStatusBadgeVideo" class="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold border border-rose-200">Hạn 22:00</span>
+              <span id="taskStatusBadgeReading" class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-semibold border border-amber-200">Hạn 23:59 · 0/2 đề</span>
             </div>
-            <h3 id="taskTitleVideo" class="font-bold text-[#0f172a] text-base line-clamp-1">Bản Tin Thời Sự Vietnam Today</h3>
-            <p id="taskDescVideo" class="text-xs text-[#64748b] mt-1.5 leading-relaxed">
-              Xem video bản tin thời sự tiếng Anh truyền hình VTV4 kèm phụ đề song ngữ và từ vựng học thuật.
+            <h3 id="taskTitleReading" class="font-bold text-[#0f172a] text-base">Bộ 28 Đề Reading HP3 (2 Đề/Ngày)</h3>
+            <p id="taskDescReading" class="text-xs text-[#64748b] mt-1.5 leading-relaxed">
+              Hoàn thành 2 đề thi thử 30 câu (40 phút/đề) theo đúng lịch ngày 18/12–31/12 để phủ đủ 8 Unit Speakout B1+.
             </p>
+            <div id="taskTodayReadingPills" class="flex items-center gap-1.5 flex-wrap mt-2.5"></div>
           </div>
           <div class="pt-2 border-t border-[#e2e8f0]">
-            <button type="button" onclick="switchTab('video')" id="btnStartVideoMission" class="ni-submit-btn w-full justify-center text-xs" style="background-color: #0f172a;">
-              <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
-              <span id="btnStartVideoText">Xem Bản Tin Hôm Nay</span>
+            <button type="button" onclick="switchTab('reading')" id="btnStartReadingMission" class="ni-submit-btn w-full justify-center text-xs">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+              <span id="btnStartReadingText">Làm Đề Reading Hôm Nay</span>
             </button>
           </div>
         </div>
@@ -2298,6 +2299,9 @@
       </div>
     </section>
 
+    <!-- ================= TAB: BỘ 28 ĐỀ READING HP3 ================= -->
+    <section id="tab-reading" class="hidden space-y-4"></section>
+
     <!-- ================= TAB: DỊCH VIỆT–ANH & CHẤM BÀI VIẾT ================= -->
     <section id="tab-translation" class="hidden space-y-4"></section>
 
@@ -2742,9 +2746,9 @@
         <i data-lucide="image" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold mt-1">Hình</span>
       </button>
-      <button type="button" onclick="switchTab('video')" id="mob-btn-video" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Vietnam Today VTV4">
-        <i data-lucide="tv" class="w-5 h-5"></i>
-        <span class="text-[10px] font-semibold mt-1">VTV4</span>
+      <button type="button" onclick="switchTab('reading')" id="mob-btn-reading" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Đọc Hiểu (28 Đề HP3)">
+        <i data-lucide="book-open" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold mt-1">Reading</span>
       </button>
       <button type="button" onclick="switchTab('translation')" id="mob-btn-translation" class="mob-tab flex flex-col items-center py-1 text-[#5f5870] shrink-0 min-w-[42px]" title="Dịch Việt–Anh">
         <i data-lucide="languages" class="w-5 h-5"></i>
@@ -3793,34 +3797,36 @@
   </div>
 
 <!-- LOAD APPLICATION SCRIPTS -->
-  <script src="./data.js?v=121.0"></script>
-  <script src="./unit_collocations_idioms_data.js?v=121.0"></script>
-  <script src="./listening_data.js?v=121.0"></script>
-  <script src="./vietnam_today_data.js?v=121.0"></script>
-  <script src="./educational_channels_data.js?v=121.0"></script>
-  <script src="./international_news_videos.js?v=121.0"></script>
-  <script src="./bilingual_news_data.js?v=121.0"></script>
-  <script src="./reading_lexicon.js?v=121.0"></script>
-  <script src="./conversation_data.js?v=121.0"></script>
-  <script src="./speaking-forecast.js?v=121.0"></script>
-  <script src="./speaking-knowledge-bank.js?v=121.0"></script>
-  <script src="./speakout-speaking-data.js?v=121.0"></script>
-  <script src="./speaking-engine.js?v=121.0"></script>
-  <script src="./translation_bank_units.js?v=121.0"></script>
-  <script src="./translation_bank_media.js?v=121.0"></script>
-  <script src="./translation_bank_ielts.js?v=121.0"></script>
-  <script src="./translation_bank_trends.js?v=121.0"></script>
-  <script src="./translation-practice-engine.js?v=121.0"></script>
-  <script src="./read-aloud-engine.js?v=121.0"></script>
-  <script src="./vi-en-games-engine.js?v=121.0"></script>
-  <script src="./picture-vocab-engine.js?v=121.0"></script>
-  <script src="./ocr-vocab-engine.js?v=121.0"></script>
-  <script src="./unit-review-engine.js?v=121.0"></script>
-  <script src="./focus-session-engine.js?v=121.0"></script>
-  <script src="./security-guard-engine.js?v=121.0"></script>
-  <script src="./auth-gate-engine.js?v=121.0"></script>
-  <script src="./streak-deadline-engine.js?v=121.0"></script>
-  <script src="./app.js?v=121.0"></script>
+  <script src="./data.js?v=122.0"></script>
+  <script src="./unit_collocations_idioms_data.js?v=122.0"></script>
+  <script src="./listening_data.js?v=122.0"></script>
+  <script src="./vietnam_today_data.js?v=122.0"></script>
+  <script src="./educational_channels_data.js?v=122.0"></script>
+  <script src="./international_news_videos.js?v=122.0"></script>
+  <script src="./bilingual_news_data.js?v=122.0"></script>
+  <script src="./reading_lexicon.js?v=122.0"></script>
+  <script src="./reading_hp3_data.js?v=122.0"></script>
+  <script src="./reading-hp3-engine.js?v=122.0"></script>
+  <script src="./conversation_data.js?v=122.0"></script>
+  <script src="./speaking-forecast.js?v=122.0"></script>
+  <script src="./speaking-knowledge-bank.js?v=122.0"></script>
+  <script src="./speakout-speaking-data.js?v=122.0"></script>
+  <script src="./speaking-engine.js?v=122.0"></script>
+  <script src="./translation_bank_units.js?v=122.0"></script>
+  <script src="./translation_bank_media.js?v=122.0"></script>
+  <script src="./translation_bank_ielts.js?v=122.0"></script>
+  <script src="./translation_bank_trends.js?v=122.0"></script>
+  <script src="./translation-practice-engine.js?v=122.0"></script>
+  <script src="./read-aloud-engine.js?v=122.0"></script>
+  <script src="./vi-en-games-engine.js?v=122.0"></script>
+  <script src="./picture-vocab-engine.js?v=122.0"></script>
+  <script src="./ocr-vocab-engine.js?v=122.0"></script>
+  <script src="./unit-review-engine.js?v=122.0"></script>
+  <script src="./focus-session-engine.js?v=122.0"></script>
+  <script src="./security-guard-engine.js?v=122.0"></script>
+  <script src="./auth-gate-engine.js?v=122.0"></script>
+  <script src="./streak-deadline-engine.js?v=122.0"></script>
+  <script src="./app.js?v=122.0"></script>
   <script>
     lucide.createIcons();
     if (window.SpeakingEngine && typeof window.SpeakingEngine.init === 'function') {
@@ -3837,7 +3843,7 @@
         });
       }
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=121.0', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/sw.js?v=122.0', { updateViaCache: 'none' })
           .then(reg => {
             try { reg.update(); } catch (e) {}
             document.addEventListener('visibilitychange', () => {

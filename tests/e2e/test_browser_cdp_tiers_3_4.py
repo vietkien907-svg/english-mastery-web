@@ -871,7 +871,7 @@ class TestBrowserTiers1To3(unittest.TestCase):
 
     def test_T1_F11_03_legacy_v104_tabs_exist_and_switch_cleanly(self):
         _boot_authenticated_user(self.cdp, self.srv, "t1f1103")
-        for t in ("speaking", "today", "flashcard", "video", "profile"):
+        for t in ("speaking", "today", "flashcard", "reading", "profile"):
             _open_tab(self.cdp, t)
         self.cdp.assert_no_js_errors()
 

@@ -310,6 +310,14 @@ def serve_bilingual_news_data():
 def serve_reading_lexicon():
     return FileResponse(os.path.join(FRONTEND_DIR, "reading_lexicon.js"), media_type="application/javascript")
 
+@app.get("/reading_hp3_data.js")
+def serve_reading_hp3_data():
+    return FileResponse(os.path.join(FRONTEND_DIR, "reading_hp3_data.js"), media_type="application/javascript")
+
+@app.get("/reading-hp3-engine.js")
+def serve_reading_hp3_engine():
+    return FileResponse(os.path.join(FRONTEND_DIR, "reading-hp3-engine.js"), media_type="application/javascript")
+
 @app.get("/speaking.html")
 def serve_speaking_html():
     return FileResponse(os.path.join(FRONTEND_DIR, "index.html"), headers=NO_CACHE_HEADERS)

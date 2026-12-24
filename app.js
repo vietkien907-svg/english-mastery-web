@@ -1652,6 +1652,8 @@ function switchTab(tabId, isAutoBoot) {
       if (typeof loadHostAlertAndLogsUI === "function") loadHostAlertAndLogsUI();
       if (typeof loadKeycloakHostConfigUI === "function") loadKeycloakHostConfigUI();
     }
+  } else if (tabId === "today") {
+    if (typeof updateDailyMissionUI === "function") updateDailyMissionUI();
   } else if (tabId === "listening") {
     if (typeof initListeningModule === "function") initListeningModule();
   } else if (tabId === "reading") {

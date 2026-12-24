@@ -219,26 +219,39 @@
     };
     saveProgress(prog);
 
-    // Update daily mission & streak engine
+    // Update daily mission & streak engine: require completing BOTH 2 assigned exams for the day
     const sched = getScheduleStatus();
-    if (typeof window.markDailyStreakTaskCompleted === 'function') {
-      try {
-        window.markDailyStreakTaskCompleted('reading');
-      } catch (e) {}
+    if (sched.completedTodayCount >= sched.totalTodayCount) {
+      if (typeof window.markDailyStreakTaskCompleted === 'function') {
+        try {
+          window.markDailyStreakTaskCompleted('reading');
+        } catch (e) {}
+      }
+      if (typeof window.setDayMissionStatus === 'function' && window.missionRegistry) {
+        try {
+          window.setDayMissionStatus(window.missionRegistry.currentDay || 1, {
+            readingDone: true,
+            readingDoneCount: sched.completedTodayCount
+          }, { skipStreakHook: true });
+        } catch (e) {}
+      }
     } else if (typeof window.setDayMissionStatus === 'function' && window.missionRegistry) {
       try {
         window.setDayMissionStatus(window.missionRegistry.currentDay || 1, {
-          readingDone: true,
-          readingDoneCount: Math.max(1, sched.completedTodayCount)
-        });
+          readingDone: false,
+          readingDoneCount: sched.completedTodayCount
+        }, { skipStreakHook: true });
       } catch (e) {}
     }
 
-    if (typeof window.renderTodayMissions === 'function') {
-      try { window.renderTodayMissions(); } catch (e) {}
+    if (typeof window.updateDailyMissionUI === 'function') {
+      try { window.updateDailyMissionUI(); } catch (e) {}
     }
     if (typeof window.showToast === 'function') {
-      window.showToast(`✓ Đã chấm Đề ${exam.code}: ${score}/10.0 (${totalCorrect}/30 câu đúng)!`, 'success');
+      const msg = sched.completedTodayCount >= sched.totalTodayCount
+        ? `🎉 Đã chấm Đề ${exam.code}: ${score}/10.0 (${totalCorrect}/30 câu đúng) — Hoàn thành đủ 2/2 đề Reading hôm nay!`
+        : `✓ Đã chấm Đề ${exam.code}: ${score}/10.0 (${totalCorrect}/30 câu đúng) — Tiến độ hôm nay: ${sched.completedTodayCount}/${sched.totalTodayCount} đề.`;
+      window.showToast(msg, 'success');
     }
 
     render();
